@@ -1,0 +1,22 @@
+# Parameters for the mbf_simple_server demo node: same plugin setup as
+# mbf_simple_nav/test/simple_nav_integration_test.cpp (upstream test plugins).
+mbf_simple_server:
+  ros__parameters:
+    global_frame: odom
+    robot_frame: base_link
+    odom_topic: ""
+    dist_tolerance: 0.05
+    angle_tolerance: 0.1
+    planners: ["test_planner"]
+    test_planner:
+      type: mbf_simple_nav/TestPlanner
+    plan_refiners: ["test_plan_refiner"]
+    test_plan_refiner:
+      type: mbf_simple_nav/TestPlanRefiner
+    controllers: ["test_controller"]
+    test_controller:
+      type: mbf_simple_nav/TestController
+    recovery_behaviors: ["test_recovery"]
+    test_recovery:
+      type: mbf_simple_nav/TestRecovery
+      sim_server: /robot_simulator
