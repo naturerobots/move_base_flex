@@ -21,6 +21,7 @@
   <depend>mbf_msgs</depend>
   <depend>mbf_utility</depend>
   <depend>nav_msgs</depend>
+  <depend>pluginlib</depend>
   <depend>rclcpp_action</depend>
   <depend>rclcpp</depend>
   <depend>std_msgs</depend>
