@@ -51,6 +51,7 @@
 
 #include <mbf_utility/navigation_utility.h>
 
+#include "mbf_abstract_nav/abstract_plugin_factory_set.h"
 #include "mbf_abstract_nav/abstract_plugin_manager.h"
 #include "mbf_abstract_nav/abstract_planner_execution.h"
 #include "mbf_abstract_nav/abstract_plan_refiner_execution.h"
@@ -119,8 +120,11 @@ public:
    * @brief Constructor, reads all parameters and initializes all action servers and creates the plugin instances.
    *        Parameters are the concrete implementations of the abstract classes.
    * @param tf_listener_ptr shared pointer to the common TransformListener buffering transformations
+   * @param node The node the server runs on
+   * @param plugin_factory_set The plugin factories that create and initialize the plugins; may be null
    */
-  AbstractNavigationServer(const TFPtr & tf_listener_ptr, const rclcpp::Node::SharedPtr & node);
+  AbstractNavigationServer(const TFPtr & tf_listener_ptr, const rclcpp::Node::SharedPtr & node,
+                           AbstractPluginFactorySet::Ptr plugin_factory_set = nullptr);
 
   /**
    * @brief Destructor
@@ -170,86 +174,47 @@ public:
     const mbf_abstract_core::AbstractRecovery::Ptr & plugin_ptr);
 
   /**
-   * @brief Loads the plugin associated with the given planner_type parameter.
+   * @brief Loads the plugin associated with the given planner_type parameter. By default, the first plugin factory
+   *        of plugin_factory_set_ that declares the type creates and initializes it. Override to load plugins differently.
    * @param planner_type The type of the planner plugin to load.
-   * @return Pointer to the loaded plugin
+   * @param name The configured plugin name, passed to the plugin's initialize()
+   * @return Pointer to the loaded plugin, or an empty pointer if loading failed
    */
   virtual mbf_abstract_core::AbstractPlanner::Ptr loadPlannerPlugin(
-    const std::string & planner_type) = 0;
+    const std::string & planner_type, const std::string & name);
 
   /**
-   * @brief Loads the plugin associated with the given plan refiner type parameter
+   * @brief Loads the plugin associated with the given plan refiner type parameter. By default, the first plugin
+   *        factory of plugin_factory_set_ that declares the type creates and initializes it. Override to load plugins differently.
    * @param plan_refiner_type The type of the plan refiner plugin
+   * @param name The configured plugin name, passed to the plugin's initialize()
    * @return A shared pointer to a new loaded plan refiner, if the plan refiner plugin was loaded successfully,
    *         an empty pointer otherwise.
    */
   virtual mbf_abstract_core::AbstractPlanRefiner::Ptr loadPlanRefinerPlugin(
-    const std::string & plan_refiner_type) = 0;
+    const std::string & plan_refiner_type, const std::string & name);
 
   /**
-   * @brief Loads the plugin associated with the given controller type parameter
+   * @brief Loads the plugin associated with the given controller type parameter. By default, the first plugin
+   *        factory of plugin_factory_set_ that declares the type creates and initializes it. Override to load plugins differently.
    * @param controller_type The type of the controller plugin
+   * @param name The configured plugin name, passed to the plugin's initialize()
    * @return A shared pointer to a new loaded controller, if the controller plugin was loaded successfully,
    *         an empty pointer otherwise.
    */
   virtual mbf_abstract_core::AbstractController::Ptr loadControllerPlugin(
-    const std::string & controller_type) = 0;
+    const std::string & controller_type, const std::string & name);
 
   /**
-   * @brief Loads a Recovery plugin associated with given recovery type parameter
-   * @param recovery_name The name of the Recovery plugin
+   * @brief Loads a Recovery plugin associated with given recovery type parameter. By default, the first plugin
+   *        factory of plugin_factory_set_ that declares the type creates and initializes it. Override to load plugins differently.
+   * @param recovery_type The type of the Recovery plugin
+   * @param name The configured plugin name, passed to the plugin's initialize()
    * @return A shared pointer to a Recovery plugin, if the plugin was loaded successfully, an empty pointer otherwise.
    */
   virtual mbf_abstract_core::AbstractRecovery::Ptr loadRecoveryPlugin(
-    const std::string & recovery_type) = 0;
+    const std::string & recovery_type, const std::string & name);
 
-  /**
-   * @brief Pure virtual method, the derived class has to implement. Depending on the plugin base class,
-   *        some plugins need to be initialized!
-   * @param name The name of the planner
-   * @param planner_ptr pointer to the planner object which corresponds to the name param
-   * @return true if init succeeded, false otherwise
-   */
-  virtual bool initializePlannerPlugin(
-    const std::string & name,
-    const mbf_abstract_core::AbstractPlanner::Ptr & planner_ptr
-  ) = 0;
-
-  /**
-   * @brief Pure virtual method, the derived class has to implement. Depending on the plugin base class,
-   *        some plugins need to be initialized!
-   * @param name The name of the plan refiner
-   * @param plan_refiner_ptr pointer to the plan refiner object which corresponds to the name param
-   * @return true if init succeeded, false otherwise
-   */
-  virtual bool initializePlanRefinerPlugin(
-    const std::string & name,
-    const mbf_abstract_core::AbstractPlanRefiner::Ptr & plan_refiner_ptr
-  ) = 0;
-
-  /**
-   * @brief Pure virtual method, the derived class has to implement. Depending on the plugin base class,
-   *        some plugins need to be initialized!
-   * @param name The name of the controller
-   * @param controller_ptr pointer to the controller object which corresponds to the name param
-   * @return true if init succeeded, false otherwise
-   */
-  virtual bool initializeControllerPlugin(
-    const std::string & name,
-    const mbf_abstract_core::AbstractController::Ptr & controller_ptr
-  ) = 0;
-
-  /**
-   * @brief Pure virtual method, the derived class has to implement. Depending on the plugin base class,
-   *        some plugins need to be initialized!
-   * @param name The name of the recovery behavior
-   * @param behavior_ptr pointer to the recovery behavior object which corresponds to the name param
-   * @return true if init succeeded, false otherwise
-   */
-  virtual bool initializeRecoveryPlugin(
-    const std::string & name,
-    const mbf_abstract_core::AbstractRecovery::Ptr & behavior_ptr
-  ) = 0;
 
   virtual rclcpp_action::GoalResponse handleGoalGetPath(
     const rclcpp_action::GoalUUID & uuid,
@@ -336,6 +301,10 @@ protected:
     std::vector<geometry_msgs::msg::PoseStamped> & plan,
     std::vector<geometry_msgs::msg::PoseStamped> & global_plan);
 
+  //! Creates and initializes the plugins; may be null. Declared first, so that it is destructed last, after all
+  //! plugins it created.
+  AbstractPluginFactorySet::Ptr plugin_factory_set_;
+
   //! Ptr to node for logging, params and communication with other nodes
   rclcpp::Node::SharedPtr node_;
 
@@ -385,6 +354,21 @@ protected:
 
   //! current robot state
   mbf_utility::RobotInformation::Ptr robot_info_;
+
+private:
+  //! Getter of AbstractPluginFactorySet that returns the plugin factories of one plugin kind.
+  template<typename I>
+  using FactoryListGetter = AbstractPluginFactorySet::FactoryList<I> (AbstractPluginFactorySet::*)();
+
+  /**
+   * @brief Creates a plugin of the given type with the first plugin factory that declares it and initializes it
+   *        under the given name.
+   * @return The plugin, or an empty pointer if there is no plugin factory set, no plugin factory declares the type,
+   *         or creating or initializing it failed.
+   */
+  template<typename I>
+  I createWithPluginFactories(FactoryListGetter<I> get_plugin_factories, const std::string & type,
+                              const std::string & name, const std::string & kind);
 };
 
 } /* namespace mbf_abstract_nav */
