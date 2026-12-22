@@ -7,8 +7,7 @@
 
 namespace mbf_abstract_core{
 /**
- * @brief Creates plugins by type name and initializes them. Works in two steps, createSharedInstance() and then
- *        tryInitialize(), because AbstractNavigationServer loads and initializes plugins in separate callbacks.
+ * @brief Creates plugins by type name and initializes them under their configured name.
  * @tparam I The plugin pointer type the navigation server works with, e.g. AbstractPlanner::Ptr
  */
 template<typename I>
@@ -16,16 +15,17 @@ class AbstractPluginFactory
 {
 public:
   virtual ~AbstractPluginFactory() = default;
-  virtual I createSharedInstance(const std::string & type) = 0;
-  virtual std::vector<std::string> getDeclaredClasses() = 0;
 
   /**
-   * @brief Initializes the instance if it is of this plugin factory's plugin type.
-   * @param name The configured plugin name
-   * @param instance The instance to initialize
-   * @return true if the instance matched this plugin factory's type and was initialized, false otherwise
+   * @brief Creates an instance of the given type and initializes it.
+   * @param type The plugin type, as declared by getDeclaredClasses()
+   * @param name The configured plugin name, passed to the plugin's initialize()
+   * @return The initialized plugin, or an empty pointer if initializing it failed
+   * @throws std::runtime_error if the instance could not be created
    */
-  virtual bool tryInitialize(const std::string & name, const I & instance) = 0;
+  virtual I createSharedInstance(const std::string & type, const std::string & name) = 0;
+
+  virtual std::vector<std::string> getDeclaredClasses() = 0;
 };
 }
 

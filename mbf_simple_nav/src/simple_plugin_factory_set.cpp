@@ -12,18 +12,22 @@ void SimplePluginFactorySet::setInitializers(const TFPtr & tf_listener_ptr, cons
   planner_plugin_factory_.setInitializer(
     [node](mbf_simple_core::SimplePlanner & planner, const std::string & name) {
       planner.initialize(name, node);
+      return true;  // simple plugins cannot report a failed initialization
     });
   plan_refiner_plugin_factory_.setInitializer(
     [node](mbf_simple_core::SimplePlanRefiner & plan_refiner, const std::string & name) {
       plan_refiner.initialize(name, node);
+      return true;  // simple plugins cannot report a failed initialization
     });
   controller_plugin_factory_.setInitializer(
     [tf_listener_ptr, node](mbf_simple_core::SimpleController & controller, const std::string & name) {
       controller.initialize(name, tf_listener_ptr, node);
+      return true;  // simple plugins cannot report a failed initialization
     });
   recovery_plugin_factory_.setInitializer(
     [tf_listener_ptr, node](mbf_simple_core::SimpleRecovery & recovery, const std::string & name) {
       recovery.initialize(name, tf_listener_ptr, node);
+      return true;  // simple plugins cannot report a failed initialization
     });
 }
 

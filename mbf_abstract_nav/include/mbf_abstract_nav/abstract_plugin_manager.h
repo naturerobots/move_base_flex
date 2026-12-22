@@ -51,13 +51,12 @@ class AbstractPluginManager
 {
  public:
 
-  typedef std::function<typename PluginType::Ptr(const std::string &plugin)> loadPluginFunction;
-  typedef std::function<bool(const std::string& name, const typename PluginType::Ptr& plugin_ptr)> initPluginFunction;
+  //! Creates and initializes the plugin of the given type under the given name; returns an empty pointer on failure.
+  typedef std::function<typename PluginType::Ptr(const std::string &type, const std::string &name)> loadPluginFunction;
 
   AbstractPluginManager(
       const std::string &param_name,
       const loadPluginFunction &loadPlugin,
-      const initPluginFunction &initPlugin,
       const rclcpp::Node::SharedPtr& node_handle
   );
 
@@ -81,7 +80,6 @@ class AbstractPluginManager
   std::unordered_map<std::string, typename PluginType::Ptr> loaded_plugins_;
   const std::string param_name_;
   const loadPluginFunction loadPlugin_;
-  const initPluginFunction initPlugin_;
   rclcpp::Node::SharedPtr node_handle_;
 };
 

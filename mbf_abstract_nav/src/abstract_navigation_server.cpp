@@ -55,20 +55,16 @@ AbstractNavigationServer::AbstractNavigationServer(
   AbstractPluginFactorySet::Ptr plugin_factory_set)
 : plugin_factory_set_(std::move(plugin_factory_set)), tf_listener_ptr_(tf_listener_ptr), node_(node),
   planner_plugin_manager_("planners",
-    std::bind(&AbstractNavigationServer::loadPlannerPlugin, this, _1),
-    std::bind(&AbstractNavigationServer::initializePlannerPlugin, this, _1, _2),
+    std::bind(&AbstractNavigationServer::loadPlannerPlugin, this, _1, _2),
     node),
   plan_refiner_plugin_manager_("plan_refiners",
-    std::bind(&AbstractNavigationServer::loadPlanRefinerPlugin, this, _1),
-    std::bind(&AbstractNavigationServer::initializePlanRefinerPlugin, this, _1, _2),
+    std::bind(&AbstractNavigationServer::loadPlanRefinerPlugin, this, _1, _2),
     node),
   controller_plugin_manager_("controllers",
-    std::bind(&AbstractNavigationServer::loadControllerPlugin, this, _1),
-    std::bind(&AbstractNavigationServer::initializeControllerPlugin, this, _1, _2),
+    std::bind(&AbstractNavigationServer::loadControllerPlugin, this, _1, _2),
     node),
   recovery_plugin_manager_("recovery_behaviors",
-    std::bind(&AbstractNavigationServer::loadRecoveryPlugin, this, _1),
-    std::bind(&AbstractNavigationServer::initializeRecoveryPlugin, this, _1, _2),
+    std::bind(&AbstractNavigationServer::loadRecoveryPlugin, this, _1, _2),
     node)
 {
   node_->declare_parameter<std::string>("global_frame", "map");
@@ -151,63 +147,37 @@ void AbstractNavigationServer::initializeServerComponents()
   recovery_plugin_manager_.loadPlugins();
 }
 
-mbf_abstract_core::AbstractPlanner::Ptr AbstractNavigationServer::loadPlannerPlugin(const std::string & planner_type)
+mbf_abstract_core::AbstractPlanner::Ptr AbstractNavigationServer::loadPlannerPlugin(const std::string & planner_type,
+                                                                                const std::string & name)
 {
-  return createWithPluginFactories(&AbstractPluginFactorySet::getPlannerPluginFactories, planner_type, "planner");
-}
-
-bool AbstractNavigationServer::initializePlannerPlugin(const std::string & name,
-                                                       const mbf_abstract_core::AbstractPlanner::Ptr & planner_ptr)
-{
-  return initializeWithPluginFactories(&AbstractPluginFactorySet::getPlannerPluginFactories, name, planner_ptr,
-                                       "planner");
+  return createWithPluginFactories(&AbstractPluginFactorySet::getPlannerPluginFactories, planner_type, name, "planner");
 }
 
 mbf_abstract_core::AbstractPlanRefiner::Ptr AbstractNavigationServer::loadPlanRefinerPlugin(
-    const std::string & plan_refiner_type)
+    const std::string & plan_refiner_type, const std::string & name)
 {
-  return createWithPluginFactories(&AbstractPluginFactorySet::getPlanRefinerPluginFactories, plan_refiner_type,
+  return createWithPluginFactories(&AbstractPluginFactorySet::getPlanRefinerPluginFactories, plan_refiner_type, name,
                                    "plan refiner");
 }
 
-bool AbstractNavigationServer::initializePlanRefinerPlugin(
-    const std::string & name, const mbf_abstract_core::AbstractPlanRefiner::Ptr & plan_refiner_ptr)
-{
-  return initializeWithPluginFactories(&AbstractPluginFactorySet::getPlanRefinerPluginFactories, name,
-                                       plan_refiner_ptr, "plan refiner");
-}
-
 mbf_abstract_core::AbstractController::Ptr AbstractNavigationServer::loadControllerPlugin(
-    const std::string & controller_type)
+    const std::string & controller_type, const std::string & name)
 {
-  return createWithPluginFactories(&AbstractPluginFactorySet::getControllerPluginFactories, controller_type,
+  return createWithPluginFactories(&AbstractPluginFactorySet::getControllerPluginFactories, controller_type, name,
                                    "controller");
 }
 
-bool AbstractNavigationServer::initializeControllerPlugin(
-    const std::string & name, const mbf_abstract_core::AbstractController::Ptr & controller_ptr)
-{
-  return initializeWithPluginFactories(&AbstractPluginFactorySet::getControllerPluginFactories, name,
-                                       controller_ptr, "controller");
-}
-
 mbf_abstract_core::AbstractRecovery::Ptr AbstractNavigationServer::loadRecoveryPlugin(
-    const std::string & recovery_type)
+    const std::string & recovery_type, const std::string & name)
 {
-  return createWithPluginFactories(&AbstractPluginFactorySet::getRecoveryPluginFactories, recovery_type,
+  return createWithPluginFactories(&AbstractPluginFactorySet::getRecoveryPluginFactories, recovery_type, name,
                                    "recovery behavior");
-}
-
-bool AbstractNavigationServer::initializeRecoveryPlugin(
-    const std::string & name, const mbf_abstract_core::AbstractRecovery::Ptr & behavior_ptr)
-{
-  return initializeWithPluginFactories(&AbstractPluginFactorySet::getRecoveryPluginFactories, name, behavior_ptr,
-                                       "recovery behavior");
 }
 
 template<typename I>
 I AbstractNavigationServer::createWithPluginFactories(FactoryListGetter<I> get_plugin_factories,
-                                                      const std::string & type, const std::string & kind)
+                                                      const std::string & type, const std::string & name,
+                                                      const std::string & kind)
 {
   if (!plugin_factory_set_)
   {
@@ -226,44 +196,26 @@ I AbstractNavigationServer::createWithPluginFactories(FactoryListGetter<I> get_p
 
     try
     {
-      I plugin_ptr = plugin_factory->createSharedInstance(type);
-      if (plugin_ptr)
+      I plugin_ptr = plugin_factory->createSharedInstance(type, name);
+      if (!plugin_ptr)
       {
-        RCLCPP_INFO_STREAM(node_->get_logger(), "Loaded " << kind << " plugin " << type);
+        RCLCPP_FATAL_STREAM(node_->get_logger(), "Failed to initialize the " << kind << " \"" << name
+                            << "\" of type " << type);
+        return nullptr;
       }
+      RCLCPP_INFO_STREAM(node_->get_logger(), "Loaded and initialized " << kind << " \"" << name << "\" of type "
+                         << type);
       return plugin_ptr;
     }
     catch (const std::exception & ex)
     {
-      RCLCPP_FATAL_STREAM(node_->get_logger(), "Failed to create the " << type << " " << kind << ": " << ex.what());
+      RCLCPP_FATAL_STREAM(node_->get_logger(), "Failed to create the " << kind << " \"" << name << "\" of type " << type << ": " << ex.what());
       return nullptr;
     }
   }
 
   RCLCPP_FATAL_STREAM(node_->get_logger(), "No plugin factory declares the " << kind << " type " << type);
   return nullptr;
-}
-
-template<typename I>
-bool AbstractNavigationServer::initializeWithPluginFactories(FactoryListGetter<I> get_plugin_factories,
-                                                             const std::string & name, const I & plugin_ptr,
-                                                             const std::string & kind)
-{
-  if (plugin_factory_set_)
-  {
-    for (auto * plugin_factory : (plugin_factory_set_.get()->*get_plugin_factories)())
-    {
-      if (plugin_factory->tryInitialize(name, plugin_ptr))
-      {
-        RCLCPP_DEBUG_STREAM(node_->get_logger(), "Initialized " << kind << " \"" << name << "\"");
-        return true;
-      }
-    }
-  }
-
-  RCLCPP_ERROR_STREAM(node_->get_logger(), "Failed to initialize " << kind << " \"" << name
-                      << "\": no plugin factory matches its type or has an initializer set.");
-  return false;
 }
 
 AbstractNavigationServer::~AbstractNavigationServer()

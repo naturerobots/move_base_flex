@@ -25,7 +25,8 @@ template<typename T, typename I>
 class PluginlibFactory : public mbf_abstract_core::AbstractPluginFactory<I>
 {
 public:
-  using InitFn = std::function<void(T &, const std::string & name)>;
+  //! Initializes a created plugin; returns false if initializing failed.
+  using InitFn = std::function<bool(T &, const std::string & name)>;
 
   PluginlibFactory(const std::string& package, const std::string& base_class);
 
@@ -40,14 +41,14 @@ public:
   std::shared_ptr<T> createTypedInstance(const std::string & type);
 
   /**
-   * @brief Creates an instance. Turns pluginlib's exception into a std::runtime_error, so callers need not know
-   *        pluginlib.
+   * @brief Creates an instance and initializes it with the initializer. Turns pluginlib's exception into a
+   *        std::runtime_error, so callers need not know pluginlib.
+   * @return The initialized plugin, or an empty pointer if the initializer returned false
+   * @throws std::runtime_error if no initializer is set or the instance could not be created
    */
-  I createSharedInstance(const std::string & type) override;
+  I createSharedInstance(const std::string & type, const std::string & name) override;
 
   std::vector<std::string> getDeclaredClasses() override;
-
-  bool tryInitialize(const std::string & name, const I & instance) override;
 
 private:
   pluginlib::ClassLoader<T> loader_;

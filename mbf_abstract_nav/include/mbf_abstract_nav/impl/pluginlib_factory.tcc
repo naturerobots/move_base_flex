@@ -32,35 +32,35 @@ std::shared_ptr<T> PluginlibFactory<T, I>::createTypedInstance(const std::string
 }
 
 template<typename T, typename I>
-I PluginlibFactory<T, I>::createSharedInstance(const std::string & type)
+I PluginlibFactory<T, I>::createSharedInstance(const std::string & type, const std::string & name)
 {
+  if (!init_)
+  {
+    throw std::runtime_error("No initializer set for " + type);
+  }
+
+  std::shared_ptr<T> instance;
   try
   {
-    return createTypedInstance(type);
+    instance = createTypedInstance(type);
   }
   catch (const pluginlib::PluginlibException & ex)
   {
     throw std::runtime_error("Failed to load " + type + ", is it properly registered and its library built? "
                              + ex.what());
   }
+
+  if (!init_(*instance, name))
+  {
+    return I();
+  }
+  return instance;
 }
 
 template<typename T, typename I>
 std::vector<std::string> PluginlibFactory<T, I>::getDeclaredClasses()
 {
   return loader_.getDeclaredClasses();
-}
-
-template<typename T, typename I>
-bool PluginlibFactory<T, I>::tryInitialize(const std::string & name, const I & instance)
-{
-  auto typed = std::dynamic_pointer_cast<T>(instance);
-  if (!typed || !init_)
-  {
-    return false;  // not of type T, or no initializer set
-  }
-  init_(*typed, name);
-  return true;
 }
 
 } /* namespace mbf_abstract_nav */
