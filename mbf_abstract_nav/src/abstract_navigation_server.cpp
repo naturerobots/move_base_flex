@@ -42,7 +42,7 @@
 
 #include <nav_msgs/msg/path.hpp>
 
-#include "mbf_abstract_nav/abstract_navigation_server.h"
+#include "mbf_abstract_nav/abstract_navigation_server.hpp"
 
 namespace mbf_abstract_nav
 {

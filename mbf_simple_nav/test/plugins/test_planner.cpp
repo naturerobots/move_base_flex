@@ -1,4 +1,4 @@
-#include <mbf_simple_core/simple_planner.h>
+#include <mbf_simple_core/simple_planner.hpp>
 #include <mbf_msgs/action/get_path.hpp>
 
 namespace mbf_simple_nav

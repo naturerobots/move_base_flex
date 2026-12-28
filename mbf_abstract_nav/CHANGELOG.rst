@@ -2,6 +2,16 @@
 Changelog for package mbf_abstract_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Add AbstractPluginFactorySet and PluginlibFactory. AbstractNavigationServer now loads and initializes plugins with them, see #409
+* API break: load...Plugin(type) and initialize...Plugin(name, plugin) are replaced by load...Plugin(type, name), which loads and initializes the plugin. The old functions are deleted, so servers still overriding or calling them fail to compile. Their declarations will be removed in 2.0.0
+* Rename headers from .h to .hpp. The old .h headers still work, but are obsolete and will be removed in 2.0.0
+* Fix rate handling when using sim time with real time factors other than 1, see #406
+* Fix data races on the execution cancel flag and ConcurrencySlot::in_use, see #398 and #399
+* Make refinePlan virtual, so derived executions can override it, see #394
+* Add missing include to move_base_action, see #403
+
 1.2.1 (2026-07-23)
 ------------------
 * Remove ament_cmake_ros dependency

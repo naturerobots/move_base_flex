@@ -2,8 +2,8 @@
 #include <gtest/gtest.h>
 #include <rclcpp/rclcpp.hpp>
 
-#include <mbf_abstract_core/abstract_planner.h>
-#include <mbf_abstract_nav/abstract_planner_execution.h>
+#include <mbf_abstract_core/abstract_planner.hpp>
+#include <mbf_abstract_nav/abstract_planner_execution.hpp>
 
 // too long namespaces...
 using geometry_msgs::msg::PoseStamped;

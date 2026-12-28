@@ -1,16 +1,16 @@
 /*
- *  pluginlib_factory.h
+ *  pluginlib_factory.hpp
  */
 
-#ifndef MBF_ABSTRACT_NAV__PLUGINLIB_FACTORY_H_
-#define MBF_ABSTRACT_NAV__PLUGINLIB_FACTORY_H_
+#ifndef MBF_ABSTRACT_NAV__PLUGINLIB_FACTORY_HPP_
+#define MBF_ABSTRACT_NAV__PLUGINLIB_FACTORY_HPP_
 
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include <mbf_abstract_core/abstract_plugin_factory.h>
+#include <mbf_abstract_core/abstract_plugin_factory.hpp>
 #include <pluginlib/class_loader.hpp>
 
 namespace mbf_abstract_nav
@@ -58,4 +58,4 @@ private:
 } /* namespace mbf_abstract_nav */
 
 #include "impl/pluginlib_factory.tcc"
-#endif /* MBF_ABSTRACT_NAV__PLUGINLIB_FACTORY_H_ */
+#endif /* MBF_ABSTRACT_NAV__PLUGINLIB_FACTORY_HPP_ */

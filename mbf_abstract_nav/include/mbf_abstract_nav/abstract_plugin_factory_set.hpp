@@ -1,21 +1,21 @@
 /*
- *  abstract_plugin_factory_set.h
+ *  abstract_plugin_factory_set.hpp
  */
 
-#ifndef MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_FACTORY_SET_H_
-#define MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_FACTORY_SET_H_
+#ifndef MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_FACTORY_SET_HPP_
+#define MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_FACTORY_SET_HPP_
 
 #include <memory>
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
 
-#include <mbf_abstract_core/abstract_planner.h>
-#include <mbf_abstract_core/abstract_controller.h>
-#include <mbf_abstract_core/abstract_plan_refiner.h>
-#include <mbf_abstract_core/abstract_recovery.h>
-#include <mbf_abstract_core/abstract_plugin_factory.h>
-#include <mbf_utility/types.h>
+#include <mbf_abstract_core/abstract_planner.hpp>
+#include <mbf_abstract_core/abstract_controller.hpp>
+#include <mbf_abstract_core/abstract_plan_refiner.hpp>
+#include <mbf_abstract_core/abstract_recovery.hpp>
+#include <mbf_abstract_core/abstract_plugin_factory.hpp>
+#include <mbf_utility/types.hpp>
 
 namespace mbf_abstract_nav
 {
@@ -53,4 +53,4 @@ public:
 
 } /* namespace mbf_abstract_nav */
 
-#endif /* MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_FACTORY_SET_H_ */
+#endif /* MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_FACTORY_SET_HPP_ */

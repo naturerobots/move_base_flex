@@ -2,6 +2,12 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Add SimplePluginFactorySet, which creates and initializes the mbf_simple_core plugins, see #409
+* SimpleNavigationServer: add constructor parameters auto_initialize and plugin_factory_set, see #409
+* Rename headers from .h to .hpp. The old .h headers still work, but are obsolete and will be removed in 2.0.0
+
 1.2.1 (2026-07-23)
 ------------------
 * Remove ament_cmake_ros dependency

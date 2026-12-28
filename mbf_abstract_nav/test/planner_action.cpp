@@ -3,11 +3,11 @@
 
 #include <rclcpp_action/client.hpp>
 #include <rclcpp_action/server.hpp>
-#include <mbf_abstract_core/abstract_planner.h>
+#include <mbf_abstract_core/abstract_planner.hpp>
 #include <mbf_msgs/action/get_path.hpp>
 
-#include <mbf_abstract_nav/planner_action.h>
-#include <mbf_abstract_nav/abstract_planner_execution.h>
+#include <mbf_abstract_nav/planner_action.hpp>
+#include <mbf_abstract_nav/abstract_planner_execution.hpp>
 
 #include <string>
 

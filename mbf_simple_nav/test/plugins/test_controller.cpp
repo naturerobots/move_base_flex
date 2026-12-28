@@ -1,4 +1,4 @@
-#include <mbf_simple_core/simple_controller.h>
+#include <mbf_simple_core/simple_controller.hpp>
 #include <mbf_msgs/action/exe_path.hpp>
 
 namespace mbf_simple_nav

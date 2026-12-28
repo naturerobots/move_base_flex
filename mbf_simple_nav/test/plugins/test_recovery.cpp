@@ -1,4 +1,4 @@
-#include <mbf_simple_core/simple_recovery.h>
+#include <mbf_simple_core/simple_recovery.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 namespace mbf_simple_nav

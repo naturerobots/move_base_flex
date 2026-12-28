@@ -2,6 +2,12 @@
 Changelog for package rviz_mbf_plugins
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Export dependencies, so that downstream packages can link against the plugins, see #408
+* Smooth transition between exe_path goals, see #404
+* Do not block the Qt main thread while reconnecting, see #401
+
 1.2.1 (2026-07-23)
 ------------------
 * Remove ament_cmake_ros dependency

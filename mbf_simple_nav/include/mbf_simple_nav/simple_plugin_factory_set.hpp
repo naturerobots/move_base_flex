@@ -1,16 +1,16 @@
 /*
- *  simple_plugin_factory_set.h
+ *  simple_plugin_factory_set.hpp
  */
 
-#ifndef MBF_SIMPLE_NAV__SIMPLE_PLUGIN_FACTORY_SET_H_
-#define MBF_SIMPLE_NAV__SIMPLE_PLUGIN_FACTORY_SET_H_
+#ifndef MBF_SIMPLE_NAV__SIMPLE_PLUGIN_FACTORY_SET_HPP_
+#define MBF_SIMPLE_NAV__SIMPLE_PLUGIN_FACTORY_SET_HPP_
 
-#include <mbf_simple_core/simple_planner.h>
-#include <mbf_simple_core/simple_plan_refiner.h>
-#include <mbf_simple_core/simple_controller.h>
-#include <mbf_simple_core/simple_recovery.h>
-#include <mbf_abstract_nav/abstract_plugin_factory_set.h>
-#include <mbf_abstract_nav/pluginlib_factory.h>
+#include <mbf_simple_core/simple_planner.hpp>
+#include <mbf_simple_core/simple_plan_refiner.hpp>
+#include <mbf_simple_core/simple_controller.hpp>
+#include <mbf_simple_core/simple_recovery.hpp>
+#include <mbf_abstract_nav/abstract_plugin_factory_set.hpp>
+#include <mbf_abstract_nav/pluginlib_factory.hpp>
 
 namespace mbf_simple_nav
 {
@@ -42,4 +42,4 @@ protected:
 
 } /* namespace mbf_simple_nav */
 
-#endif /* MBF_SIMPLE_NAV__SIMPLE_PLUGIN_FACTORY_SET_H_ */
+#endif /* MBF_SIMPLE_NAV__SIMPLE_PLUGIN_FACTORY_SET_HPP_ */

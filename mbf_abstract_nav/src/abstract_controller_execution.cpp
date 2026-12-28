@@ -40,7 +40,7 @@
 
 #include <mbf_msgs/action/exe_path.hpp>
 
-#include "mbf_abstract_nav/abstract_controller_execution.h"
+#include "mbf_abstract_nav/abstract_controller_execution.hpp"
 
 #include <tf2/utils.hpp>
 #include <rclcpp/parameter_value.hpp>
