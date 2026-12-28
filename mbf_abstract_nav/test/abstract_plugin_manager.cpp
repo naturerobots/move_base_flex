@@ -29,13 +29,11 @@ protected:
   using PluginManagerType = mbf_abstract_nav::AbstractPluginManager<TestPlugin>;
 
   // define callbacks
-  PluginManagerType::loadPluginFunction loadTestPlugin_ = [](const std::string& plugin_type) {
-    return std::make_shared<TestPlugin>(plugin_type);
-  };
-  PluginManagerType::initPluginFunction initTestPlugin_ = [](const std::string& name, const TestPlugin::Ptr& plugin_ptr) {
+  PluginManagerType::loadPluginFunction loadTestPlugin_ = [](const std::string& plugin_type, const std::string& name) {
+    auto plugin_ptr = std::make_shared<TestPlugin>(plugin_type);
     plugin_ptr->plugin_name_ = name;
     plugin_ptr->is_initialized_ = true;
-    return true;
+    return plugin_ptr;
   };
 
   void SetUp() override {
@@ -47,7 +45,7 @@ protected:
   void initNodeAndPluginManager(const rclcpp::NodeOptions nodeOptions = rclcpp::NodeOptions()) {
     node_ptr_ = std::make_shared<rclcpp::Node>("plugin_manager_test_node", "namespace", nodeOptions);
     plugin_manager_ptr_ = std::make_shared<PluginManagerType>(
-      "test_plugins", loadTestPlugin_, initTestPlugin_, node_ptr_);
+      "test_plugins", loadTestPlugin_, node_ptr_);
   }
 
   void TearDown() override {
