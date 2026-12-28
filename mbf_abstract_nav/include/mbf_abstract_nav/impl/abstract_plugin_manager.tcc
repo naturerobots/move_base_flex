@@ -30,7 +30,7 @@
  *  ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  *  POSSIBILITY OF SUCH DAMAGE.
  *
- *  abstract_plugin_manager.h
+ *  abstract_plugin_manager.hpp
  *
  *  author: Sebastian Pütz <spuetz@uni-osnabrueck.de>
  *
@@ -39,7 +39,7 @@
 #ifndef MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_MANAGER_TCC_
 #define MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_MANAGER_TCC_
 
-#include "mbf_abstract_nav/abstract_plugin_manager.h"
+#include "mbf_abstract_nav/abstract_plugin_manager.hpp"
 
 namespace mbf_abstract_nav{
 

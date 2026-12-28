@@ -4,7 +4,7 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
-#include <mbf_abstract_nav/abstract_plugin_manager.h>
+#include <mbf_abstract_nav/abstract_plugin_manager.hpp>
 
 using namespace std::placeholders;
 using testing::UnorderedElementsAre;

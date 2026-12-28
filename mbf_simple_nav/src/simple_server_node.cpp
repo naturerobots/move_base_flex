@@ -38,9 +38,9 @@
  *
  */
 
-#include "mbf_simple_nav/simple_navigation_server.h"
+#include "mbf_simple_nav/simple_navigation_server.hpp"
 
-#include <mbf_utility/types.h>
+#include <mbf_utility/types.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_ros/transform_listener.hpp>
 

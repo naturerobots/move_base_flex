@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-#include "mbf_abstract_nav/pluginlib_factory.h"
+#include "mbf_abstract_nav/pluginlib_factory.hpp"
 
 namespace mbf_abstract_nav
 {

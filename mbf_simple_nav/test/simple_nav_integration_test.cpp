@@ -1,6 +1,6 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <mbf_simple_nav/simple_navigation_server.h>
+#include <mbf_simple_nav/simple_navigation_server.hpp>
 #include <mbf_test_utility/robot_simulator.hpp>
 #include <optional>
 #include <thread>

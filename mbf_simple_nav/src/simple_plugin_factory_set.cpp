@@ -2,7 +2,7 @@
  *  simple_plugin_factory_set.cpp
  */
 
-#include "mbf_simple_nav/simple_plugin_factory_set.h"
+#include "mbf_simple_nav/simple_plugin_factory_set.hpp"
 
 namespace mbf_simple_nav
 {
