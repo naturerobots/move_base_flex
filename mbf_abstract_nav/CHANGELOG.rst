@@ -11,7 +11,7 @@ Forthcoming
 * Fix data races on the execution cancel flag and ConcurrencySlot::in_use, see #398 and #399
 * Make refinePlan virtual, so derived executions can override it, see #394
 * Add missing include to move_base_action, see #403
-* API break: Action servers are no longer advertised in the constructor; call ``startActionServers()`` after the navigation server is initialized (#397)
+* Action servers are no longer advertised in the constructor, but at the end of ``initializeServerComponents()``, once all plugins are loaded (#397)
 * Fix ``move_base`` not using the loaded recovery behaviors when the goal specifies none
 
 1.2.1 (2026-07-23)

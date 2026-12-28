@@ -35,14 +35,23 @@ Since robot navigation can be separated into planning and controlling in many ca
 
 ### Implementing your own navigation server
 
-Construct your server (this loads the map and the plugins), then call `startActionServers()`, then spin.
-Until `startActionServers()` is called, clients see the action servers as unavailable.
+Derive from `AbstractNavigationServer` and call `initializeServerComponents()` at the end of your constructor, once your map is loaded.
+It loads the plugins and then starts the action servers. Until then, clients see the action servers as unavailable.
 
 ```cpp
-auto server = std::make_shared<mbf_simple_nav::SimpleNavigationServer>(tf, node);
-server->startActionServers();
-rclcpp::spin(node);
+class MyNavigationServer : public mbf_abstract_nav::AbstractNavigationServer
+{
+public:
+  MyNavigationServer(const TFPtr & tf, const rclcpp::Node::SharedPtr & node)
+  : AbstractNavigationServer(tf, node, std::make_unique<mbf_simple_nav::SimplePluginFactorySet>())
+  {
+    // load your map here
+    initializeServerComponents();
+  }
+};
 ```
+
+`SimplePluginFactorySet` loads the `mbf_simple_core` plugins. Derive from it to add your own plugin types.
 
 ## History
 

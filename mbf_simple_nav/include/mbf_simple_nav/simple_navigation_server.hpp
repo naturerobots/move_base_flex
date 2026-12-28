@@ -60,21 +60,21 @@ namespace mbf_simple_nav
  *        Move Base Flex. It combines the execution classes which use the mbf_abstract_core/AbstractController,
  *        mbf_abstract_core/AbstractPlanner and the mbf_abstract_core/AbstractRecovery base classes
  *        as plugin interfaces.
+ *        To implement your own server, derive from AbstractNavigationServer. Pass it a SimplePluginFactorySet, or a
+ *        class derived from it, to load the mbf_simple_core plugins there as well.
  *
  * @ingroup navigation_server simple_server
  */
-class SimpleNavigationServer : public mbf_abstract_nav::AbstractNavigationServer
+class SimpleNavigationServer final : public mbf_abstract_nav::AbstractNavigationServer
 {
 public:
   /**
-   * @brief Constructor
+   * @brief Constructor, loads and initializes all plugins and starts the action servers
    * @param tf_listener_ptr Shared pointer to a common TransformListener
    * @param node The node the server runs on
-   * @param auto_initialize Whether to load and initialize all plugins right away
    * @param plugin_factory_set The plugin factories that create the plugins; nullptr means SimplePluginFactorySet
    */
   SimpleNavigationServer(const TFPtr & tf_listener_ptr, const rclcpp::Node::SharedPtr & node,
-                         bool auto_initialize = true,
                          mbf_abstract_nav::AbstractPluginFactorySet::Ptr plugin_factory_set = nullptr);
 
   /**

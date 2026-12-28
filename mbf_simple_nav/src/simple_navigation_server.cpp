@@ -50,17 +50,13 @@ namespace mbf_simple_nav
 SimpleNavigationServer::SimpleNavigationServer(
   const TFPtr & tf_listener_ptr,
   const rclcpp::Node::SharedPtr & node,
-  bool auto_initialize,
   mbf_abstract_nav::AbstractPluginFactorySet::Ptr plugin_factory_set)
   : mbf_abstract_nav::AbstractNavigationServer(
       tf_listener_ptr, node,
       plugin_factory_set ? std::move(plugin_factory_set) : std::make_unique<SimplePluginFactorySet>())
 {
-  // load and initialize all plugins
-  if(auto_initialize)
-  {
-    initializeServerComponents();
-  }
+  // load and initialize all plugins, then start the action servers
+  initializeServerComponents();
 }
 
 SimpleNavigationServer::~SimpleNavigationServer()

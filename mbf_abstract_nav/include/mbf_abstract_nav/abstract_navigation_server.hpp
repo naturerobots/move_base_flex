@@ -117,8 +117,8 @@ class AbstractNavigationServer
 {
 public:
   /**
-   * @brief Constructor, reads all parameters and creates the action instances. The action servers are not
-   *        advertised until startActionServers() is called.
+   * @brief Constructor, reads all parameters and creates the action instances. The plugins are loaded
+   *        and the action servers are advertised in initializeServerComponents().
    *        Parameters are the concrete implementations of the abstract classes.
    * @param tf_listener_ptr shared pointer to the common TransformListener buffering transformations
    * @param node The node the server runs on
@@ -302,12 +302,14 @@ public:
   /**
    * @brief initializes all server components. Initializing the plugins of the @ref planner_execution "Planner", the
    *        @ref controller_execution "Controller", and the @ref recovery_execution "Recovery Behavior".
+   *        Then starts the action servers. Derived servers call this at the end of their constructor, once
+   *        everything the plugins need (e.g. the map) is ready.
    */
   virtual void initializeServerComponents();
 
   /**
-   * @brief Creates and advertises all action servers. Call this once the server and all its plugins are
-   *        fully initialized; until then, clients see the action servers as unavailable.
+   * @brief Creates and advertises all action servers. Called by initializeServerComponents() after loading the
+   *        plugins; until then, clients see the action servers as unavailable.
    */
   virtual void startActionServers();
 
