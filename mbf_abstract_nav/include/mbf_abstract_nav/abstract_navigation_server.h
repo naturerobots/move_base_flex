@@ -215,6 +215,20 @@ public:
   virtual mbf_abstract_core::AbstractRecovery::Ptr loadRecoveryPlugin(
     const std::string & recovery_type, const std::string & name);
 
+  // Obsolete since 1.3.0, should be removed in 2.0.0. Use load...Plugin(type, name) or an AbstractPluginFactorySet instead.
+  // Virtual and deleted, so that servers still overriding or calling them fail to compile.
+  virtual mbf_abstract_core::AbstractPlanner::Ptr loadPlannerPlugin(const std::string &) = delete;
+  virtual mbf_abstract_core::AbstractPlanRefiner::Ptr loadPlanRefinerPlugin(const std::string &) = delete;
+  virtual mbf_abstract_core::AbstractController::Ptr loadControllerPlugin(const std::string &) = delete;
+  virtual mbf_abstract_core::AbstractRecovery::Ptr loadRecoveryPlugin(const std::string &) = delete;
+  virtual bool initializePlannerPlugin(
+    const std::string &, const mbf_abstract_core::AbstractPlanner::Ptr &) = delete;
+  virtual bool initializePlanRefinerPlugin(
+    const std::string &, const mbf_abstract_core::AbstractPlanRefiner::Ptr &) = delete;
+  virtual bool initializeControllerPlugin(
+    const std::string &, const mbf_abstract_core::AbstractController::Ptr &) = delete;
+  virtual bool initializeRecoveryPlugin(
+    const std::string &, const mbf_abstract_core::AbstractRecovery::Ptr &) = delete;
 
   virtual rclcpp_action::GoalResponse handleGoalGetPath(
     const rclcpp_action::GoalUUID & uuid,

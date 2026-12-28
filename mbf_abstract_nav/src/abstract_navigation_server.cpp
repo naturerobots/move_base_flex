@@ -55,16 +55,16 @@ AbstractNavigationServer::AbstractNavigationServer(
   AbstractPluginFactorySet::Ptr plugin_factory_set)
 : plugin_factory_set_(std::move(plugin_factory_set)), tf_listener_ptr_(tf_listener_ptr), node_(node),
   planner_plugin_manager_("planners",
-    std::bind(&AbstractNavigationServer::loadPlannerPlugin, this, _1, _2),
+    [this](const std::string & type, const std::string & name) { return loadPlannerPlugin(type, name); },
     node),
   plan_refiner_plugin_manager_("plan_refiners",
-    std::bind(&AbstractNavigationServer::loadPlanRefinerPlugin, this, _1, _2),
+    [this](const std::string & type, const std::string & name) { return loadPlanRefinerPlugin(type, name); },
     node),
   controller_plugin_manager_("controllers",
-    std::bind(&AbstractNavigationServer::loadControllerPlugin, this, _1, _2),
+    [this](const std::string & type, const std::string & name) { return loadControllerPlugin(type, name); },
     node),
   recovery_plugin_manager_("recovery_behaviors",
-    std::bind(&AbstractNavigationServer::loadRecoveryPlugin, this, _1, _2),
+    [this](const std::string & type, const std::string & name) { return loadRecoveryPlugin(type, name); },
     node)
 {
   node_->declare_parameter<std::string>("global_frame", "map");
