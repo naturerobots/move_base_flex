@@ -157,6 +157,9 @@ void AbstractNavigationServer::initializeServerComponents()
   plan_refiner_plugin_manager_.loadPlugins();
   controller_plugin_manager_.loadPlugins();
   recovery_plugin_manager_.loadPlugins();
+
+  // only now the server is ready to accept goals
+  startActionServers();
 }
 
 mbf_abstract_core::AbstractPlanner::Ptr AbstractNavigationServer::loadPlannerPlugin(const std::string & planner_type,
