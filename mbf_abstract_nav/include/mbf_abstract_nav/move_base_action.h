@@ -52,6 +52,7 @@
 #include <mbf_msgs/action/exe_path.hpp>
 #include <mbf_msgs/action/recovery.hpp>
 
+#include <mbf_utility/navigation_utility.h>
 #include <mbf_utility/robot_information.h>
 
 
