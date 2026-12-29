@@ -2,6 +2,10 @@
 Changelog for package rviz_mbf_plugins
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+1.3.1 (2026-12-29)
+------------------
+* No changes
+
 1.3.0 (2026-12-29)
 ------------------
 * Export dependencies, so that downstream packages can link against the plugins, see #408
