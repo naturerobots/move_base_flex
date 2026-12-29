@@ -2,6 +2,11 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix deadlock in the integration test: stop the executor before destructing the nodes
+* Run tests isolated, each in its own ROS domain
+
 1.3.0 (2026-12-29)
 ------------------
 * Add SimplePluginFactorySet, which creates and initializes the mbf_simple_core plugins, see #409

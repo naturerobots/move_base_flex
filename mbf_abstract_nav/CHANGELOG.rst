@@ -2,6 +2,11 @@
 Changelog for package mbf_abstract_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix crash when an action is destructed while a goal is still running: threads are now joined before the members they use are destructed
+* Run tests isolated, each in its own ROS domain
+
 1.3.0 (2026-12-29)
 ------------------
 * Add AbstractPluginFactorySet and PluginlibFactory. AbstractNavigationServer now loads and initializes plugins with them, see #409

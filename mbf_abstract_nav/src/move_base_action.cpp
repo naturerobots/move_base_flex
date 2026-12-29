@@ -109,6 +109,20 @@ MoveBaseAction::~MoveBaseAction()
   {
     replanning_thread_.join();
   }
+  // Finish an active goal here. Otherwise, the destructor of the goal handle does it, which terminates the process on
+  // Humble and Jazzy if the ROS context is already shut down.
+  if (goal_handle_ && goal_handle_->is_active())
+  {
+    try
+    {
+      goal_handle_->abort(std::make_shared<mbf_msgs::action::MoveBase::Result>());
+    }
+    catch (const std::exception& ex)
+    {
+      // Expected if the ROS context is already shut down (e.g. Ctrl+C); the client cannot be informed anymore.
+      RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"), "Could not abort the active goal on destruction: " << ex.what());
+    }
+  }
 }
 
 rcl_interfaces::msg::SetParametersResult MoveBaseAction::reconfigure(const std::vector<rclcpp::Parameter> &parameters)
@@ -235,7 +249,16 @@ void MoveBaseAction::actionExePathFeedback(const rclcpp_action::ClientGoalHandle
   move_base_feedback->dist_to_goal = feedback->dist_to_goal;
   move_base_feedback->current_pose = feedback->current_pose;
   move_base_feedback->last_cmd_vel = feedback->last_cmd_vel;
-  goal_handle_->publish_feedback(move_base_feedback);
+  try
+  {
+    goal_handle_->publish_feedback(move_base_feedback);
+  }
+  catch (const rclcpp::exceptions::RCLError&)
+  {
+    // publishing fails if the ROS context has been shut down in the meantime (e.g. Ctrl+C)
+    if (rclcpp::ok())
+      throw;
+  }
   dist_to_goal_ = feedback->dist_to_goal;
   robot_pose_ = feedback->current_pose;
 
