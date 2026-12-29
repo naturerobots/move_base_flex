@@ -137,11 +137,18 @@ protected:
     return future.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
   }
 
+  void stopExecutor()
+  {
+    executor_ptr_->cancel();
+    if (executor_thread_ptr_ && executor_thread_ptr_->joinable()) {
+      executor_thread_ptr_->join();
+    }
+  }
+
   void TearDown() override
   {
     // Stop the executor first. Otherwise, its threads might still use the nodes while we destruct them.
-    executor_ptr_->cancel();
-    executor_thread_ptr_->join();
+    stopExecutor();
     // nav_server needs to be destructed before we can call rclcpp::shutdown.
     // Otherwise, we might still have goal handles that crash when they reach their terminal state, because the goal doesn't exist at the lower rcl layer.
     nav_server_ptr_.reset();
@@ -374,19 +381,35 @@ TEST_F(SimpleNavIntegrationTest, startActionServersTwiceIsHarmless)
   EXPECT_THAT(goal_handle.get(), NotNull());
 }
 
-// Regression test: destructing the server while goals are running must not crash (#413)
-TEST_F(SimpleNavIntegrationTest, destructsWhileMoveBaseGoalIsRunning)
+// Regression tests: destructing the server while goals are running must not crash (#413)
+struct SimpleNavDestructionTest : public SimpleNavIntegrationTest
 {
-  initRosNode(default_node_options_);
-  robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true)); // never reaches the goal
+protected:
+  void startEndlessMoveBaseGoal()
+  {
+    initRosNode(default_node_options_);
+    robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true)); // never reaches the goal
 
-  mbf_msgs::action::MoveBase::Goal move_base_goal;
-  move_base_goal.target_pose = get_path_goal_.target_pose;
-  const auto goal_handle = action_client_move_base_ptr_->async_send_goal(move_base_goal);
-  ASSERT_TRUE(wait_until_future_complete(goal_handle));
-  ASSERT_THAT(goal_handle.get(), NotNull());
-  std::this_thread::sleep_for(std::chrono::milliseconds(200)); // let move_base proceed to exe_path
+    mbf_msgs::action::MoveBase::Goal move_base_goal;
+    move_base_goal.target_pose = get_path_goal_.target_pose;
+    const auto goal_handle = action_client_move_base_ptr_->async_send_goal(move_base_goal);
+    ASSERT_TRUE(wait_until_future_complete(goal_handle));
+    ASSERT_THAT(goal_handle.get(), NotNull());
+    std::this_thread::sleep_for(std::chrono::milliseconds(200)); // let move_base proceed to exe_path
+  }
+};
+
+TEST_F(SimpleNavDestructionTest, destructsWhileMoveBaseGoalIsRunning)
+{
+  startEndlessMoveBaseGoal();
   // the server is destructed in TearDown()
+}
+
+TEST_F(SimpleNavDestructionTest, destructsAfterShutdownWhileMoveBaseGoalIsRunning)
+{
+  startEndlessMoveBaseGoal();
+  stopExecutor(); // the robot simulator cannot handle a shutdown while it is running
+  rclcpp::shutdown(); // as with Ctrl+C: the context is already shut down when the server is destructed in TearDown()
 }
 
 // Regression test: move_base must fall back to the loaded recovery behaviors if the goal specifies none (#397)

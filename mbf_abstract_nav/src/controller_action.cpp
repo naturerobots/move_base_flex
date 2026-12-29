@@ -399,7 +399,16 @@ void ControllerAction::publishExePathFeedback(
   feedback->current_pose = robot_pose_;
   feedback->dist_to_goal = static_cast<float>(mbf_utility::distance(robot_pose_, goal_pose_));
   feedback->angle_to_goal = static_cast<float>(mbf_utility::angle(robot_pose_, goal_pose_));
-  goal_handle.publish_feedback(feedback);
+  try
+  {
+    goal_handle.publish_feedback(feedback);
+  }
+  catch (const rclcpp::exceptions::RCLError&)
+  {
+    // publishing fails if the ROS context has been shut down in the meantime (e.g. Ctrl+C)
+    if (rclcpp::ok())
+      throw;
+  }
 }
 
 void ControllerAction::fillExePathResult(
