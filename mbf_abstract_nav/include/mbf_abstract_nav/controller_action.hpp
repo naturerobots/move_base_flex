@@ -64,9 +64,6 @@ class ControllerAction :
   ControllerAction(const rclcpp::Node::SharedPtr &node, const std::string &name,
                    const mbf_utility::RobotInformation::ConstPtr &robot_info);
 
-  //! Stops all executions, while the members used by their threads still exist
-  ~ControllerAction() override { stopExecutions(); }
-
   /**
    * @brief Start controller action.
    * Override abstract action version to allow updating current plan without stopping execution.

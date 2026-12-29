@@ -68,9 +68,6 @@ class PlannerAction : public AbstractActionBase<mbf_msgs::action::GetPath, Abstr
       const mbf_utility::RobotInformation::ConstPtr &robot_info
   );
 
-  //! Stops all executions, while the members used by their threads still exist
-  ~PlannerAction() override { stopExecutions(); }
-
   void runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution) override;
 
  protected:

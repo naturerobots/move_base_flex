@@ -58,9 +58,6 @@ class RecoveryAction : public AbstractActionBase<mbf_msgs::action::Recovery, Abs
 
   RecoveryAction(const rclcpp::Node::SharedPtr& node, const std::string &name, const mbf_utility::RobotInformation::ConstPtr &robot_info);
 
-  //! Stops all executions, while the members used by their threads still exist
-  ~RecoveryAction() override { stopExecutions(); }
-
   void runImpl(const GoalHandlePtr &goal_handle, AbstractRecoveryExecution &execution) override;
 
 };

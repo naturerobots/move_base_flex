@@ -62,9 +62,6 @@ public:
     const rclcpp::Node::SharedPtr & node, const std::string & name,
     const mbf_utility::RobotInformation::ConstPtr & robot_info);
 
-  //! Stops all executions, while the members used by their threads still exist
-  ~PlanRefinerAction() override { stopExecutions(); }
-
   void runImpl(
     const GoalHandlePtr & goal_handle,
     AbstractPlanRefinerExecution & execution) override;

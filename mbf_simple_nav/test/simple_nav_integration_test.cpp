@@ -374,6 +374,21 @@ TEST_F(SimpleNavIntegrationTest, startActionServersTwiceIsHarmless)
   EXPECT_THAT(goal_handle.get(), NotNull());
 }
 
+// Regression test: destructing the server while goals are running must not crash (#413)
+TEST_F(SimpleNavIntegrationTest, destructsWhileMoveBaseGoalIsRunning)
+{
+  initRosNode(default_node_options_);
+  robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true)); // never reaches the goal
+
+  mbf_msgs::action::MoveBase::Goal move_base_goal;
+  move_base_goal.target_pose = get_path_goal_.target_pose;
+  const auto goal_handle = action_client_move_base_ptr_->async_send_goal(move_base_goal);
+  ASSERT_TRUE(wait_until_future_complete(goal_handle));
+  ASSERT_THAT(goal_handle.get(), NotNull());
+  std::this_thread::sleep_for(std::chrono::milliseconds(200)); // let move_base proceed to exe_path
+  // the server is destructed in TearDown()
+}
+
 // Regression test: move_base must fall back to the loaded recovery behaviors if the goal specifies none (#397)
 TEST_F(SimpleNavIntegrationTest, moveBaseActionUsesLoadedRecoveryBehaviorsWhenStuck)
 {
