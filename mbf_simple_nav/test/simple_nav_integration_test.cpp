@@ -139,13 +139,15 @@ protected:
 
   void TearDown() override
   {
+    // Stop the executor first. Otherwise, its threads might still use the nodes while we destruct them.
+    executor_ptr_->cancel();
+    executor_thread_ptr_->join();
     // nav_server needs to be destructed before we can call rclcpp::shutdown.
     // Otherwise, we might still have goal handles that crash when they reach their terminal state, because the goal doesn't exist at the lower rcl layer.
     nav_server_ptr_.reset();
     nav_server_node_ptr_.reset();
     robot_sim_node_ptr_.reset();
     rclcpp::shutdown();
-    executor_thread_ptr_->join();
   }
 
   std::shared_ptr<mbf_abstract_nav::AbstractNavigationServer> nav_server_ptr_;

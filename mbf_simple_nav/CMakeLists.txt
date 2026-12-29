@@ -108,9 +108,10 @@ if(BUILD_TESTING)
   )
 
   # add gmock test suites
-  find_package(ament_cmake_gmock REQUIRED)
+  # isolated: every test gets its own ROS domain, so parallel tests don't see each other
+  find_package(ament_cmake_ros REQUIRED)
   find_package(mbf_test_utility REQUIRED)
-  ament_add_gmock(${PROJECT_NAME}_integration_test test/simple_nav_integration_test.cpp)
+  ament_add_ros_isolated_gmock(${PROJECT_NAME}_integration_test test/simple_nav_integration_test.cpp)
   target_link_libraries(${PROJECT_NAME}_integration_test
     ${PROJECT_NAME}_lib
     ${mbf_test_utility_TARGETS}

@@ -65,43 +65,43 @@ install(DIRECTORY include/
 )
 
 if(BUILD_TESTING)
-  find_package(ament_cmake_gtest REQUIRED)
+  # isolated: every test gets its own ROS domain, so parallel tests don't see each other
+  find_package(ament_cmake_ros REQUIRED)
 
-  ament_add_gtest(mbf_abstract_server_gtest test/abstract_execution_base.cpp)
+  ament_add_ros_isolated_gtest(mbf_abstract_server_gtest test/abstract_execution_base.cpp)
   target_include_directories(mbf_abstract_server_gtest PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
   )
   target_link_libraries(mbf_abstract_server_gtest mbf_abstract_server)
 
-  find_package(ament_cmake_gmock REQUIRED)
-  ament_add_gmock(abstract_action_base_test test/abstract_action_base.cpp)
+  ament_add_ros_isolated_gmock(abstract_action_base_test test/abstract_action_base.cpp)
   target_include_directories(abstract_action_base_test PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
   )
   target_link_libraries(abstract_action_base_test mbf_abstract_server)
 
-  ament_add_gmock(abstract_controller_execution_test test/abstract_controller_execution.cpp)
+  ament_add_ros_isolated_gmock(abstract_controller_execution_test test/abstract_controller_execution.cpp)
   target_include_directories(abstract_controller_execution_test PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
   )
   target_link_libraries(abstract_controller_execution_test mbf_abstract_server)
 
-  ament_add_gmock(abstract_planner_execution_test
+  ament_add_ros_isolated_gmock(abstract_planner_execution_test
     test/abstract_planner_execution.cpp)
   target_link_libraries(abstract_planner_execution_test mbf_abstract_server)
 
-  ament_add_gmock(abstract_plan_refiner_execution_test
+  ament_add_ros_isolated_gmock(abstract_plan_refiner_execution_test
     test/abstract_plan_refiner_execution.cpp)
   target_link_libraries(abstract_plan_refiner_execution_test mbf_abstract_server)
 
-  ament_add_gmock(planner_action_test
+  ament_add_ros_isolated_gmock(planner_action_test
     test/planner_action.cpp)
   target_link_libraries(planner_action_test mbf_abstract_server)
 
-  ament_add_gmock(abstract_plugin_manager_test
+  ament_add_ros_isolated_gmock(abstract_plugin_manager_test
     test/abstract_plugin_manager.cpp)
   target_link_libraries(abstract_plugin_manager_test mbf_abstract_server)
 endif()

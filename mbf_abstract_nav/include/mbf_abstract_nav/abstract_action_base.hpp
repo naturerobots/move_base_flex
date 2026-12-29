@@ -108,6 +108,20 @@ public:
 
   virtual ~AbstractActionBase()
   {
+    // Only a fallback: derived classes must already have called this in their own destructor.
+    stopExecutions();
+  }
+
+protected:
+  /**
+   * @brief Cancels all executions, joins their threads and aborts goals that are still active.
+   *
+   * The threads run runImpl() of the derived class and use its members. Derived classes must therefore call this in
+   * their destructor; the destructor of this base class runs too late, as the derived members are already destroyed.
+   * Calling it repeatedly is harmless.
+   */
+  void stopExecutions()
+  {
     // cleanup threads used on executions
     // note: cannot call cancelAll, since our mutex is not recursive
     std::lock_guard<std::mutex> guard(slot_map_mtx_);
@@ -125,8 +139,10 @@ public:
       // delete
       delete concurrency_slot.thread_ptr;
     }
+    concurrency_slots_.clear();
   }
 
+public:
   virtual void start(
     const GoalHandlePtr & goal_handle,
     typename Execution::Ptr execution_ptr
