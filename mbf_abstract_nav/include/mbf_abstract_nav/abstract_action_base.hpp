@@ -120,7 +120,13 @@ public:
       // if the respective goal_handle is active, communicate that the goal was aborted to the client
       if (concurrency_slot.goal_handle && concurrency_slot.goal_handle->is_active()) {
         typename Action::Result::SharedPtr result = std::make_shared<typename Action::Result>();
-        concurrency_slot.goal_handle->abort(result);
+        try {
+          concurrency_slot.goal_handle->abort(result);
+        } catch (const std::exception & ex) {
+          // Expected if the ROS context is already shut down (e.g. Ctrl+C); the client cannot be informed anymore.
+          RCLCPP_DEBUG_STREAM(
+            rclcpp::get_logger(name_), "Could not abort the active goal on destruction: " << ex.what());
+        }
       }
       // delete
       delete concurrency_slot.thread_ptr;
