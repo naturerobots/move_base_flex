@@ -275,7 +275,7 @@ void MoveBaseAction::actionExePathFeedback(const rclcpp_action::ClientGoalHandle
       }
       else
       {
-        mbf_msgs::action::MoveBase::Result::SharedPtr move_base_result;
+        mbf_msgs::action::MoveBase::Result::SharedPtr move_base_result = std::make_shared<mbf_msgs::action::MoveBase::Result>();
         move_base_result->outcome = mbf_msgs::action::MoveBase::Result::OSCILLATION;
         move_base_result->message = oscillation_msgs.str();
         move_base_result->final_pose = robot_pose_;
