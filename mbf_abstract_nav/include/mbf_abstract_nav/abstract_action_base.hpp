@@ -36,8 +36,8 @@
  *
  */
 
-#ifndef MBF_ABSTRACT_NAV__ABSTRACT_ACTION_BASE_H_
-#define MBF_ABSTRACT_NAV__ABSTRACT_ACTION_BASE_H_
+#ifndef MBF_ABSTRACT_NAV__ABSTRACT_ACTION_BASE_HPP_
+#define MBF_ABSTRACT_NAV__ABSTRACT_ACTION_BASE_HPP_
 
 #include <atomic>
 #include <mutex>
@@ -51,9 +51,9 @@
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/logger.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
-#include <mbf_utility/robot_information.h>
+#include <mbf_utility/robot_information.hpp>
 
-#include "mbf_abstract_nav/abstract_execution_base.h"
+#include "mbf_abstract_nav/abstract_execution_base.hpp"
 
 namespace mbf_abstract_nav
 {
@@ -224,4 +224,4 @@ protected:
 
 }
 
-#endif /* MBF_ABSTRACT_NAV__ABSTRACT_ACTION_BASE_H_ */
+#endif /* MBF_ABSTRACT_NAV__ABSTRACT_ACTION_BASE_HPP_ */

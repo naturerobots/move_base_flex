@@ -1,4 +1,4 @@
-#include <mbf_simple_core/simple_plan_refiner.h>
+#include <mbf_simple_core/simple_plan_refiner.hpp>
 #include <mbf_msgs/action/refine_path.hpp>
 
 namespace mbf_simple_nav

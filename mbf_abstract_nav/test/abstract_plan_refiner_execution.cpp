@@ -2,8 +2,8 @@
 #include <gtest/gtest.h>
 #include <rclcpp/rclcpp.hpp>
 
-#include <mbf_abstract_core/abstract_plan_refiner.h>
-#include <mbf_abstract_nav/abstract_plan_refiner_execution.h>
+#include <mbf_abstract_core/abstract_plan_refiner.hpp>
+#include <mbf_abstract_nav/abstract_plan_refiner_execution.hpp>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 

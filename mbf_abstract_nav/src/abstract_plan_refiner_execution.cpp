@@ -34,13 +34,13 @@
  *  OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
  *  ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *
- *  abstract_plan_refiner.h
+ *  abstract_plan_refiner.hpp
  *
  *  author: Georg John <georg.john@naturerobots.com>
  *
  */
 
-#include "mbf_abstract_nav/abstract_plan_refiner_execution.h"
+#include "mbf_abstract_nav/abstract_plan_refiner_execution.hpp"
 
 
 namespace mbf_abstract_nav

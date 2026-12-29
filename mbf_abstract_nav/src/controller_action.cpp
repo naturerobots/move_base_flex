@@ -38,7 +38,7 @@
  *
  */
 
-#include "mbf_abstract_nav/controller_action.h"
+#include "mbf_abstract_nav/controller_action.hpp"
 
 #include <rcl_interfaces/msg/parameter_descriptor.hpp>
 

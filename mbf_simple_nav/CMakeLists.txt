@@ -25,6 +25,7 @@ endforeach()
 
 add_library(${PROJECT_NAME}_lib SHARED
   src/simple_navigation_server.cpp
+  src/simple_plugin_factory_set.cpp
 )
 target_compile_features(${PROJECT_NAME}_lib PUBLIC c_std_99 cxx_std_17)  # Require C99 and C++17
 target_include_directories(${PROJECT_NAME}_lib PUBLIC

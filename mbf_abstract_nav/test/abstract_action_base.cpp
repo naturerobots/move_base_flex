@@ -6,10 +6,10 @@
 
 // dummy message
 #include <mbf_msgs/action/get_path.hpp>
-#include <mbf_utility/robot_information.h>
+#include <mbf_utility/robot_information.hpp>
 
 #include <mbf_abstract_nav/abstract_action_base.hpp>
-#include <mbf_abstract_nav/abstract_execution_base.h>
+#include <mbf_abstract_nav/abstract_execution_base.hpp>
 
 using namespace mbf_abstract_nav;
 

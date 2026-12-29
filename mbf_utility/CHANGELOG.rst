@@ -2,6 +2,10 @@
 Changelog for package mbf_utility
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Rename headers from .h to .hpp. The old .h headers still work, but are obsolete and will be removed in 2.0.0
+
 1.2.1 (2026-07-23)
 ------------------
 * Remove ament_cmake_ros dependency

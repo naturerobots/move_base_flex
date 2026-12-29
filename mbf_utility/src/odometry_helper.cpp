@@ -34,7 +34,7 @@
  *
  * Author: TKruse
  *********************************************************************/
-#include <mbf_utility/odometry_helper.h>
+#include <mbf_utility/odometry_helper.hpp>
 #include <functional>
 
 using std::placeholders::_1;

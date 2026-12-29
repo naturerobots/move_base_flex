@@ -8,6 +8,7 @@ set(dependencies
   mbf_msgs
   mbf_utility
   nav_msgs
+  pluginlib
   rclcpp
   rclcpp_action
   std_msgs
@@ -44,6 +45,7 @@ target_link_libraries(mbf_abstract_server PUBLIC
   ${mbf_msgs_TARGETS}
   ${mbf_utility_TARGETS}
   ${nav_msgs_TARGETS}
+  pluginlib::pluginlib
   ${std_msgs_TARGETS}
   ${std_srvs_TARGETS}
 )

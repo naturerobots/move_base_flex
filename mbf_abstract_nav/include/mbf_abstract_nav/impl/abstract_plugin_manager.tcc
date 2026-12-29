@@ -30,7 +30,7 @@
  *  ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
  *  POSSIBILITY OF SUCH DAMAGE.
  *
- *  abstract_plugin_manager.h
+ *  abstract_plugin_manager.hpp
  *
  *  author: Sebastian Pütz <spuetz@uni-osnabrueck.de>
  *
@@ -39,7 +39,7 @@
 #ifndef MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_MANAGER_TCC_
 #define MBF_ABSTRACT_NAV__ABSTRACT_PLUGIN_MANAGER_TCC_
 
-#include "mbf_abstract_nav/abstract_plugin_manager.h"
+#include "mbf_abstract_nav/abstract_plugin_manager.hpp"
 
 namespace mbf_abstract_nav{
 
@@ -47,10 +47,9 @@ template <typename PluginType>
 AbstractPluginManager<PluginType>::AbstractPluginManager(
     const std::string &param_name,
     const loadPluginFunction &loadPlugin,
-    const initPluginFunction &initPlugin,
     const rclcpp::Node::SharedPtr &node_handle
 )
-  : param_name_(param_name), loadPlugin_(loadPlugin), initPlugin_(initPlugin), node_handle_(node_handle)
+  : param_name_(param_name), loadPlugin_(loadPlugin), node_handle_(node_handle)
 {
   /*
    * The names in the param_name list can be arbitrary strings (i.e. "my_plugin_name").
@@ -96,18 +95,18 @@ bool AbstractPluginManager<PluginType>::loadPlugins()
 {
   for (const auto &[plugin_name, plugin_type] : configured_plugins_)
   {
-    typename PluginType::Ptr plugin_ptr = loadPlugin_(plugin_type);
-    if(plugin_ptr && initPlugin_(plugin_name, plugin_ptr))
+    typename PluginType::Ptr plugin_ptr = loadPlugin_(plugin_type, plugin_name);
+    if(plugin_ptr)
     {
       loaded_plugins_.emplace(plugin_name, plugin_ptr);
 
       RCLCPP_INFO(node_handle_->get_logger(),
-                  "The plugin with the type \"%s\" has been loaded successfully under the name \"%s\".", plugin_type.c_str(),
+                  "The plugin with the type \"%s\" has been loaded and initialized successfully under the name \"%s\".", plugin_type.c_str(),
                   plugin_name.c_str());
     }
     else
     {
-      RCLCPP_ERROR(node_handle_->get_logger(), "Could not load the plugin with the name \"%s\" and the type \"%s\"!",
+      RCLCPP_ERROR(node_handle_->get_logger(), "Could not load or initialize the plugin with the name \"%s\" and the type \"%s\"!",
                     plugin_name.c_str(), plugin_type.c_str());
     }
   }

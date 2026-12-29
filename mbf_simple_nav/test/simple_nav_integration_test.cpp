@@ -1,6 +1,6 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
-#include <mbf_simple_nav/simple_navigation_server.h>
+#include <mbf_simple_nav/simple_navigation_server.hpp>
 #include <mbf_test_utility/robot_simulator.hpp>
 #include <optional>
 #include <thread>
@@ -10,6 +10,15 @@
 #include <tf2_ros/transform_listener.hpp>
 
 using namespace ::testing;
+
+// A server as downstream packages implement it. The test calls initializeServerComponents() itself, which usually
+// happens at the end of the constructor.
+class CustomNavigationServer : public mbf_abstract_nav::AbstractNavigationServer
+{
+public:
+  CustomNavigationServer(const TFPtr & tf_listener_ptr, const rclcpp::Node::SharedPtr & node)
+  : AbstractNavigationServer(tf_listener_ptr, node, std::make_unique<mbf_simple_nav::SimplePluginFactorySet>()) {}
+};
 
 /*
  * Tests integration of move base simple nav modules (and, by extension, the abstract nav modules).
@@ -75,7 +84,8 @@ protected:
   // Call this manually at the beginning of each test.
   // Allows setting parameter overrides via NodeOptions (mirrors behavior of how parameters are loaded from yaml via
   // launch file for example)
-  void initRosNode(rclcpp::NodeOptions node_options)
+  // Set use_custom_server to true to test a CustomNavigationServer that is not initialized yet.
+  void initRosNode(rclcpp::NodeOptions node_options, bool use_custom_server = false)
   {
     nav_server_node_ptr_ =
       std::make_shared<rclcpp::Node>("simple_nav", "", node_options);
@@ -87,9 +97,11 @@ protected:
         robot_sim_node_ptr_->get_node_timers_interface()));
     tf_listener_ptr_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_ptr_);
 
-    nav_server_ptr_ = std::make_shared<mbf_simple_nav::SimpleNavigationServer>(
-      tf_buffer_ptr_,
-      nav_server_node_ptr_);
+    if (use_custom_server) {
+      nav_server_ptr_ = std::make_shared<CustomNavigationServer>(tf_buffer_ptr_, nav_server_node_ptr_);
+    } else {
+      nav_server_ptr_ = std::make_shared<mbf_simple_nav::SimpleNavigationServer>(tf_buffer_ptr_, nav_server_node_ptr_);
+    }
     action_client_get_path_ptr_ = rclcpp_action::create_client<mbf_msgs::action::GetPath>(
       nav_server_node_ptr_,
       "simple_nav/get_path");
@@ -136,7 +148,7 @@ protected:
     executor_thread_ptr_->join();
   }
 
-  std::shared_ptr<mbf_simple_nav::SimpleNavigationServer> nav_server_ptr_;
+  std::shared_ptr<mbf_abstract_nav::AbstractNavigationServer> nav_server_ptr_;
   std::shared_ptr<tf2_ros::TransformListener> tf_listener_ptr_;
   std::shared_ptr<tf2_ros::Buffer> tf_buffer_ptr_;
   rclcpp::Node::SharedPtr nav_server_node_ptr_;
@@ -304,10 +316,6 @@ TEST_F(SimpleNavIntegrationTest, moveBaseActionReachesTheGoal)
 {
   initRosNode(default_node_options_);
 
-  // TODO: How can we test whether the move base action triggers recovery when stuck?
-  // The following line would make the robot stuck, but, apparently, the move base action does not trigger recovery in this case
-  //robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true));
-
   mbf_msgs::action::MoveBase::Goal move_base_goal;
   move_base_goal.target_pose.header.frame_id = "odom";
   move_base_goal.target_pose.header.stamp = robot_sim_node_ptr_->now();
@@ -329,4 +337,58 @@ TEST_F(SimpleNavIntegrationTest, moveBaseActionReachesTheGoal)
   const auto & goal_position = move_base_goal.target_pose.pose.position;
   EXPECT_NEAR(robot_position.x, goal_position.x, 0.05);
   EXPECT_NEAR(robot_position.y, goal_position.y, 0.05);
+}
+
+TEST_F(SimpleNavIntegrationTest, actionServersNotAvailableBeforeInitialization)
+{
+  initRosNode(default_node_options_, true);
+  constexpr auto timeout = std::chrono::milliseconds(200);
+  EXPECT_FALSE(action_client_get_path_ptr_->wait_for_action_server(timeout));
+  EXPECT_FALSE(action_client_refine_path_ptr_->wait_for_action_server(timeout));
+  EXPECT_FALSE(action_client_exe_path_ptr_->wait_for_action_server(timeout));
+  EXPECT_FALSE(action_client_recovery_ptr_->wait_for_action_server(timeout));
+  EXPECT_FALSE(action_client_move_base_ptr_->wait_for_action_server(timeout));
+
+  nav_server_ptr_->initializeServerComponents();
+  constexpr auto start_timeout = std::chrono::seconds(2);
+  EXPECT_TRUE(action_client_get_path_ptr_->wait_for_action_server(start_timeout));
+  EXPECT_TRUE(action_client_refine_path_ptr_->wait_for_action_server(start_timeout));
+  EXPECT_TRUE(action_client_exe_path_ptr_->wait_for_action_server(start_timeout));
+  EXPECT_TRUE(action_client_recovery_ptr_->wait_for_action_server(start_timeout));
+  EXPECT_TRUE(action_client_move_base_ptr_->wait_for_action_server(start_timeout));
+
+  // the custom server has loaded the simple plugins
+  const auto goal_handle = action_client_get_path_ptr_->async_send_goal(get_path_goal_);
+  ASSERT_TRUE(wait_until_future_complete(goal_handle));
+  EXPECT_THAT(goal_handle.get(), NotNull());
+}
+
+TEST_F(SimpleNavIntegrationTest, startActionServersTwiceIsHarmless)
+{
+  initRosNode(default_node_options_);
+  EXPECT_NO_THROW(nav_server_ptr_->startActionServers());
+  const auto goal_handle = action_client_get_path_ptr_->async_send_goal(get_path_goal_);
+  ASSERT_TRUE(wait_until_future_complete(goal_handle));
+  EXPECT_THAT(goal_handle.get(), NotNull());
+}
+
+// Regression test: move_base must fall back to the loaded recovery behaviors if the goal specifies none (#397)
+TEST_F(SimpleNavIntegrationTest, moveBaseActionUsesLoadedRecoveryBehaviorsWhenStuck)
+{
+  // let exe_path fail with OSCILLATION quickly, so that move_base triggers recovery
+  initRosNode(rclcpp::NodeOptions(default_node_options_).append_parameter_override("oscillation_timeout", 0.5));
+  robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true));
+
+  mbf_msgs::action::MoveBase::Goal move_base_goal; // recovery_behaviors left empty on purpose
+  move_base_goal.target_pose.header.frame_id = "odom";
+  move_base_goal.target_pose.header.stamp = robot_sim_node_ptr_->now();
+  move_base_goal.target_pose.pose.position.x = -3.2;
+  move_base_goal.target_pose.pose.position.y = 0.8;
+  const auto goal_handle = action_client_move_base_ptr_->async_send_goal(move_base_goal);
+  ASSERT_TRUE(wait_until_future_complete(goal_handle));
+  const auto future_result = action_client_move_base_ptr_->async_get_result(goal_handle.get());
+  ASSERT_TRUE(wait_until_future_complete(future_result));
+
+  EXPECT_EQ(future_result.get().result->outcome, mbf_msgs::action::MoveBase::Result::SUCCESS);
+  EXPECT_FALSE(robot_sim_node_ptr_->get_parameter("is_robot_stuck").as_bool());
 }

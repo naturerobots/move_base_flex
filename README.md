@@ -33,6 +33,26 @@ Since robot navigation can be separated into planning and controlling in many ca
 **MBF architecture:**
 ![MBF architecture](doc/images/move_base_flex.png)
 
+### Implementing your own navigation server
+
+Derive from `AbstractNavigationServer` and call `initializeServerComponents()` at the end of your constructor, once your map is loaded.
+It loads the plugins and then starts the action servers. Until then, clients see the action servers as unavailable.
+
+```cpp
+class MyNavigationServer : public mbf_abstract_nav::AbstractNavigationServer
+{
+public:
+  MyNavigationServer(const TFPtr & tf, const rclcpp::Node::SharedPtr & node)
+  : AbstractNavigationServer(tf, node, std::make_unique<mbf_simple_nav::SimplePluginFactorySet>())
+  {
+    // load your map here
+    initializeServerComponents();
+  }
+};
+```
+
+`SimplePluginFactorySet` loads the `mbf_simple_core` plugins. Derive from it to add your own plugin types.
+
 ## History
 
 MBF was originally developed for ROS 1 by [Magazino](https://www.magazino.eu/en/) (see [noetic](https://github.com/naturerobots/move_base_flex/tree/noetic) or [master](https://github.com/naturerobots/move_base_flex/tree/master) branch) as a backwards-compatible replacement for `move_base`, providing a more flexible and transparent architecture when no modular alternative was available.

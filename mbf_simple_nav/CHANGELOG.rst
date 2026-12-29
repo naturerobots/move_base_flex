@@ -2,6 +2,15 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Add SimplePluginFactorySet, which creates and initializes the mbf_simple_core plugins, see #409
+* SimpleNavigationServer: add constructor parameter plugin_factory_set, see #409
+* API break: SimpleNavigationServer is final. To implement your own server, derive from AbstractNavigationServer and pass it a SimplePluginFactorySet
+* Rename headers from .h to .hpp. The old .h headers still work, but are obsolete and will be removed in 2.0.0
+* Action servers are no longer advertised in the constructor, but at the end of ``initializeServerComponents()``, once all plugins are loaded (#397)
+* Fix ``move_base`` not using the loaded recovery behaviors when the goal specifies none
+
 1.2.1 (2026-07-23)
 ------------------
 * Remove ament_cmake_ros dependency
