@@ -2,9 +2,11 @@
 Changelog for package mbf_abstract_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.1 (2026-12-29)
+------------------
 * Fix crash when an action is destructed while a goal is still running: threads are now joined before the members they use are destructed
+* Fix crash on Ctrl+C while a goal is still running, see #413
+* Fix null pointer access in move_base when the robot oscillates and no recovery is possible
 * Run tests isolated, each in its own ROS domain
 
 1.3.0 (2026-12-29)

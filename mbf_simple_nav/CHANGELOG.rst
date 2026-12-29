@@ -2,8 +2,8 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.1 (2026-12-29)
+------------------
 * Fix deadlock in the integration test: stop the executor before destructing the nodes
 * Run tests isolated, each in its own ROS domain
 

@@ -2,6 +2,10 @@
 Changelog for package mbf_abstract_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+1.3.1 (2026-12-29)
+------------------
+* No changes
+
 1.3.0 (2026-12-29)
 ------------------
 * Add AbstractPluginFactory interface for creating and initializing plugins, see #409
