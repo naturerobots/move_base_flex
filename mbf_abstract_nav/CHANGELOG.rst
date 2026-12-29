@@ -2,8 +2,8 @@
 Changelog for package mbf_abstract_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.0 (2026-12-29)
+------------------
 * Add AbstractPluginFactorySet and PluginlibFactory. AbstractNavigationServer now loads and initializes plugins with them, see #409
 * API break: load...Plugin(type) and initialize...Plugin(name, plugin) are replaced by load...Plugin(type, name), which loads and initializes the plugin. The old functions are deleted, so servers still overriding or calling them fail to compile. Their declarations will be removed in 2.0.0
 * Rename headers from .h to .hpp. The old .h headers still work, but are obsolete and will be removed in 2.0.0

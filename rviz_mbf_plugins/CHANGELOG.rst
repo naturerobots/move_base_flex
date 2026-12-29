@@ -2,8 +2,8 @@
 Changelog for package rviz_mbf_plugins
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.0 (2026-12-29)
+------------------
 * Export dependencies, so that downstream packages can link against the plugins, see #408
 * Smooth transition between exe_path goals, see #404
 * Do not block the Qt main thread while reconnecting, see #401

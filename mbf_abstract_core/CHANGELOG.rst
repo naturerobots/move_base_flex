@@ -2,8 +2,8 @@
 Changelog for package mbf_abstract_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.0 (2026-12-29)
+------------------
 * Add AbstractPluginFactory interface for creating and initializing plugins, see #409
 * Rename headers from .h to .hpp. The old .h headers still work, but are obsolete and will be removed in 2.0.0
 
