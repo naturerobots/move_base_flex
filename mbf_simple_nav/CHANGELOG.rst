@@ -2,8 +2,8 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.0 (2026-12-29)
+------------------
 * Add SimplePluginFactorySet, which creates and initializes the mbf_simple_core plugins, see #409
 * SimpleNavigationServer: add constructor parameter plugin_factory_set, see #409
 * API break: SimpleNavigationServer is final. To implement your own server, derive from AbstractNavigationServer and pass it a SimplePluginFactorySet
