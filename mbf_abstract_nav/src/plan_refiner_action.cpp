@@ -78,6 +78,7 @@ void PlanRefinerAction::runImpl(
       result->outcome = mbf_msgs::action::RefinePath::Result::CANCELED;
       result->message = "Plan refiner action canceled by client.";
       refiner_active = false;
+      execution.cancel();  // tell the plan refiner plugin to cancel, otherwise join waits until it is done
       execution.stop();
       execution.join();
       goal_handle->canceled(result);
