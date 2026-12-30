@@ -70,20 +70,28 @@ using namespace std::placeholders;
 
 MoveBaseAction::MoveBaseAction(const rclcpp::Node::SharedPtr &node, const std::string& name,
                                const mbf_utility::RobotInformation::ConstPtr& robot_info, const std::vector<std::string>& available_recovery_behaviors)
-  : name_(name)
+  : exe_path_goal_id_(0)
+  , name_(name)
   , robot_info_(robot_info)
   , node_(node)
   , oscillation_timeout_(0, 0)
   , oscillation_distance_(0)
   , replanning_thread_shutdown_(false)
+  , replan_pending_(false)
   , available_recovery_behaviors_(available_recovery_behaviors)
   , action_state_(NONE)
   , recovery_trigger_(NONE)
   , dist_to_goal_(std::numeric_limits<double>::infinity())
-  , replanning_period_(0, 0)
-  , replanning_thread_(std::bind(&MoveBaseAction::replanningThread, this))
+  , replanning_period_(0.0)
 { 
   recovery_enabled_ = node_->declare_parameter("recovery_enabled", true);
+
+  rcl_interfaces::msg::ParameterDescriptor planner_frequency_description;
+  planner_frequency_description.description = "The rate in Hz at which to run the planning loop";
+  node_->declare_parameter("planner_frequency", 0.0, planner_frequency_description);
+
+  // apply the initial values; the oscillation parameters are declared by ControllerAction
+  reconfigure(node_->get_parameters({ "planner_frequency", "oscillation_timeout", "oscillation_distance" }));
 
   action_client_exe_path_ = rclcpp_action::create_client<ExePath>(node_, name_action_exe_path);
   action_client_get_path_ = rclcpp_action::create_client<GetPath>(node_, name_action_get_path);
@@ -93,12 +101,11 @@ MoveBaseAction::MoveBaseAction(const rclcpp::Node::SharedPtr &node, const std::s
   get_path_send_goal_options_.goal_response_callback = std::bind(&MoveBaseAction::actionGetPathGoalResponse, this, _1);
   get_path_send_goal_options_.result_callback = std::bind(&MoveBaseAction::actionGetPathResult, this, _1);
 
-  exe_path_send_goal_options_.goal_response_callback = std::bind(&MoveBaseAction::actionExePathGoalResponse, this, _1);
-  exe_path_send_goal_options_.feedback_callback = std::bind(&MoveBaseAction::actionExePathFeedback, this, _1, _2);
-  exe_path_send_goal_options_.result_callback = std::bind(&MoveBaseAction::actionExePathResult, this, _1),
-
   recovery_send_goal_options_.goal_response_callback = std::bind(&MoveBaseAction::actionRecoveryGoalResponse, this, _1);
   recovery_send_goal_options_.result_callback = std::bind(&MoveBaseAction::actionRecoveryResult, this, _1);
+
+  // start the thread last, as it uses the members initialized above
+  replanning_thread_ = std::thread(&MoveBaseAction::replanningThread, this);
 }
 
 MoveBaseAction::~MoveBaseAction()
@@ -135,9 +142,9 @@ rcl_interfaces::msg::SetParametersResult MoveBaseAction::reconfigure(const std::
     {
       const double new_planner_frequency = param.as_double();
       if (new_planner_frequency > 0.0)
-        replanning_period_ = rclcpp::Duration::from_seconds(1.0 / new_planner_frequency);
+        replanning_period_ = 1.0 / new_planner_frequency;
       else
-        replanning_period_ = rclcpp::Duration::from_seconds(0.0);
+        replanning_period_ = 0.0;
     }
     else if (param_name == "oscillation_timeout") 
     {
@@ -166,6 +173,8 @@ void MoveBaseAction::cancel()
 }
 
 bool MoveBaseAction::checkAndHandleMoveBaseActionCanceled() {
+  if (!goal_handle_->is_active()) { return true; } // already finished, must not be finished twice
+
   if (goal_handle_->is_canceling()) {
     mbf_msgs::action::MoveBase::Result::SharedPtr canceled_result = std::make_shared<mbf_msgs::action::MoveBase::Result>();
     canceled_result->outcome = mbf_msgs::action::MoveBase::Result::CANCELED;
@@ -187,9 +196,12 @@ void MoveBaseAction::start(std::shared_ptr<GoalHandle> goal_handle)
   if (checkAndHandleMoveBaseActionCanceled()) { return; }
 
   const mbf_msgs::action::MoveBase::Goal::ConstSharedPtr goal = goal_handle->get_goal();
-  get_path_goal_.target_pose = goal->target_pose;
-  get_path_goal_.use_start_pose = false; // use the robot pose
-  get_path_goal_.planner = goal->planner;
+  {
+    std::lock_guard<std::mutex> guard(get_path_goal_mtx_);
+    get_path_goal_.target_pose = goal->target_pose;
+    get_path_goal_.use_start_pose = false; // use the robot pose
+    get_path_goal_.planner = goal->planner;
+  }
   exe_path_goal_.controller = goal->controller;
 
   const auto connection_timeout = std::chrono::seconds(1);
@@ -227,7 +239,7 @@ void MoveBaseAction::start(std::shared_ptr<GoalHandle> goal_handle)
   }
 
   // call get_path action server to get a first plan
-  get_path_goal_handle_ = action_client_get_path_->async_send_goal(get_path_goal_, get_path_send_goal_options_);
+  action_client_get_path_->async_send_goal(get_path_goal_, get_path_send_goal_options_);
 }
 
 void MoveBaseAction::actionExePathGoalResponse(const rclcpp_action::ClientGoalHandle<ExePath>::ConstSharedPtr& exe_path_goal_handle)
@@ -291,6 +303,7 @@ void MoveBaseAction::actionExePathFeedback(const rclcpp_action::ClientGoalHandle
       oscillation_msgs << "Robot is oscillating for " << (tNow - last_oscillation_reset_).seconds() << "s!";
       RCLCPP_WARN_STREAM(rclcpp::get_logger("move_base"), oscillation_msgs.str());
       action_client_exe_path_->async_cancel_all_goals();
+      ++exe_path_goal_id_; // ignore its result, as the oscillation is already handled here
 
       if (attemptRecovery())
       {
@@ -305,6 +318,7 @@ void MoveBaseAction::actionExePathFeedback(const rclcpp_action::ClientGoalHandle
         move_base_result->angle_to_goal = move_base_feedback->angle_to_goal;
         move_base_result->dist_to_goal = move_base_feedback->dist_to_goal;
         goal_handle_->abort(move_base_result);
+        action_state_ = FAILED;
       }
     }
   }
@@ -354,7 +368,7 @@ void MoveBaseAction::actionGetPathResult(const rclcpp_action::ClientGoalHandle<G
         recovery_trigger_ = NONE;
       }
       
-      action_client_exe_path_->async_send_goal(exe_path_goal_, exe_path_send_goal_options_);
+      sendExePathGoal();
           
       action_state_ = EXE_PATH;
       break;
@@ -559,7 +573,7 @@ void MoveBaseAction::actionRecoveryResult(const rclcpp_action::ClientGoalHandle<
                              "Try planning again and increment the current recovery behavior in the list.");
       action_state_ = GET_PATH;
       current_recovery_behavior_++; // use next behavior, the next time;
-      get_path_goal_handle_ = action_client_get_path_->async_send_goal(get_path_goal_, get_path_send_goal_options_);
+      action_client_get_path_->async_send_goal(get_path_goal_, get_path_send_goal_options_);
       break;
     case rclcpp_action::ResultCode::CANCELED:
       RCLCPP_INFO_STREAM(rclcpp::get_logger("move_base"), "The last action goal to \"recovery\" has been canceled!");
@@ -582,50 +596,66 @@ void MoveBaseAction::actionRecoveryResult(const rclcpp_action::ClientGoalHandle<
 bool MoveBaseAction::replanningActive() const
 {
   // replan only while following a path and if replanning is enabled (can be disabled by dynamic reconfigure)
-  return replanning_period_.seconds() > 0.0 && action_state_ == EXE_PATH && dist_to_goal_ > 0.1;
+  return replanning_period_ > 0.0 && action_state_ == EXE_PATH && dist_to_goal_ > 0.1;
 }
 
 void MoveBaseAction::replanningThread()
 {
-  const auto update_preiod = std::chrono::milliseconds(5);
+  const auto update_period = std::chrono::milliseconds(5);
   rclcpp::Time last_replan_time(0, 0, node_->get_clock()->get_clock_type());
+  rclcpp_action::Client<GetPath>::SendGoalOptions send_goal_options;
+  send_goal_options.result_callback = std::bind(&MoveBaseAction::actionReplanResult, this, _1);
 
-  while (rclcpp::ok() && !replanning_thread_shutdown_ && get_path_goal_handle_.valid())
+  while (rclcpp::ok() && !replanning_thread_shutdown_)
   {
-    get_path_goal_handle_.wait(); // TODO maybe use wait_for and fail gracefully if the future does not return in time?
-    const auto get_path_goal_handle = get_path_goal_handle_.get();
-    if (get_path_goal_handle->get_status() == rclcpp_action::GoalStatus::STATUS_ACCEPTED || get_path_goal_handle->get_status() == rclcpp_action::GoalStatus::STATUS_EXECUTING)
     {
-      const auto get_path_result_future = action_client_get_path_->async_get_result(get_path_goal_handle);
-      if (get_path_result_future.wait_for(update_preiod) == std::future_status::ready)
+      std::lock_guard<std::mutex> guard(get_path_goal_mtx_);
+      if (!replan_pending_ && replanningActive() && (node_->now() - last_replan_time).seconds() >= replanning_period_)
       {
-        const auto get_path_result = get_path_result_future.get();
-        if (get_path_result.code == rclcpp_action::ResultCode::SUCCEEDED && replanningActive())
-        {
-          RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"), "Replanning succeeded; sending a goal to \"exe_path\" with the new plan");
-          exe_path_goal_.path = get_path_result.result->path;
-          mbf_msgs::action::ExePath::Goal exe_path_goal = exe_path_goal_;
-          action_client_exe_path_->async_send_goal(exe_path_goal, exe_path_send_goal_options_);
-        }
-        else
-        {
-          RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"),
-                                 "Replanning failed with error code " << get_path_result.result->outcome << ": " << get_path_result.result->message);
-        }
+        RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"), "Next replanning cycle, using the \"get_path\" action!");
+        replan_pending_ = true;
+        action_client_get_path_->async_send_goal(get_path_goal_, send_goal_options);
+        last_replan_time = node_->now();
       }
-      // else keep waiting for planning to complete (we already waited update_period in waitForResult)
     }
-    else if (!replanningActive())
-    {
-      rclcpp::sleep_for(update_preiod);
-    }
-    else if (node_->now() - last_replan_time >= replanning_period_)
-    {
-      RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"), "Next replanning cycle, using the \"get_path\" action!");
-      get_path_goal_handle_ = action_client_get_path_->async_send_goal(get_path_goal_); // TODO no callbacks needed?
-      last_replan_time = node_->now();
-    }
+    rclcpp::sleep_for(update_period);
   }
+}
+
+void MoveBaseAction::actionReplanResult(const rclcpp_action::ClientGoalHandle<GetPath>::WrappedResult& result)
+{
+  if (result.code == rclcpp_action::ResultCode::SUCCEEDED && replanningActive())
+  {
+    RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"), "Replanning succeeded; sending a goal to \"exe_path\" with "
+                                                         "the new plan");
+    exe_path_goal_.path = result.result->path;
+    sendExePathGoal();
+  }
+  else
+  {
+    RCLCPP_DEBUG_STREAM(rclcpp::get_logger("move_base"), "Replanning failed with error code "
+                                                             << result.result->outcome << ": "
+                                                             << result.result->message);
+  }
+  replan_pending_ = false;
+}
+
+void MoveBaseAction::sendExePathGoal()
+{
+  // exe_path aborts the running goal when it gets a new one, which must not be handled as a failure
+  const size_t id = ++exe_path_goal_id_;
+  rclcpp_action::Client<ExePath>::SendGoalOptions options;
+  options.goal_response_callback = std::bind(&MoveBaseAction::actionExePathGoalResponse, this, _1);
+  options.feedback_callback = [this, id](const rclcpp_action::ClientGoalHandle<ExePath>::ConstSharedPtr& goal_handle,
+                                         const ExePath::Feedback::ConstSharedPtr& feedback) {
+    if (id == exe_path_goal_id_)
+      actionExePathFeedback(goal_handle, feedback);
+  };
+  options.result_callback = [this, id](const rclcpp_action::ClientGoalHandle<ExePath>::WrappedResult& result) {
+    if (id == exe_path_goal_id_)
+      actionExePathResult(result);
+  };
+  action_client_exe_path_->async_send_goal(exe_path_goal_, options);
 }
 
 } /* namespace mbf_abstract_nav */

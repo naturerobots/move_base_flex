@@ -1,5 +1,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <action_msgs/msg/goal_status_array.hpp>
+#include <atomic>
 #include <mbf_simple_nav/simple_navigation_server.hpp>
 #include <mbf_test_utility/robot_simulator.hpp>
 #include <optional>
@@ -431,4 +433,66 @@ TEST_F(SimpleNavIntegrationTest, moveBaseActionUsesLoadedRecoveryBehaviorsWhenSt
 
   EXPECT_EQ(future_result.get().result->outcome, mbf_msgs::action::MoveBase::Result::SUCCESS);
   EXPECT_FALSE(robot_sim_node_ptr_->get_parameter("is_robot_stuck").as_bool());
+}
+
+// Regression tests: move_base must apply its parameters at startup and replan while following a path (#402)
+struct SimpleNavReplanningTest : public SimpleNavIntegrationTest
+{
+protected:
+  void initReplanningTest(rclcpp::NodeOptions node_options)
+  {
+    initRosNode(
+      node_options
+      .append_parameter_override("planner_frequency", 10.0)
+      .append_parameter_override("recovery_enabled", false));
+    exe_path_status_sub_ = robot_sim_node_ptr_->create_subscription<action_msgs::msg::GoalStatusArray>(
+      "/simple_nav/exe_path/_action/status", rclcpp::QoS(10).transient_local(),
+      [this](const action_msgs::msg::GoalStatusArray::ConstSharedPtr msg) {
+        exe_path_goal_count_ = msg->status_list.size();
+      });
+    robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true)); // keeps exe_path running
+    move_base_goal_.target_pose = get_path_goal_.target_pose;
+  }
+
+  rclcpp::Subscription<action_msgs::msg::GoalStatusArray>::SharedPtr exe_path_status_sub_;
+  std::atomic<size_t> exe_path_goal_count_{0}; // every new plan is a new goal
+  mbf_msgs::action::MoveBase::Goal move_base_goal_;
+};
+
+TEST_F(SimpleNavReplanningTest, moveBaseReplansForEveryGoal)
+{
+  initReplanningTest(default_node_options_);
+  for (const double goal_x : {1.0, -1.0}) {
+    robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", true));
+    const size_t previous_count = exe_path_goal_count_;
+    move_base_goal_.target_pose.pose.position.x = goal_x;
+    const auto goal_handle = action_client_move_base_ptr_->async_send_goal(move_base_goal_);
+    ASSERT_TRUE(wait_until_future_complete(goal_handle));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    EXPECT_GE(exe_path_goal_count_, previous_count + 3);
+
+    robot_sim_node_ptr_->set_parameter(rclcpp::Parameter("is_robot_stuck", false));
+    const auto future_result = action_client_move_base_ptr_->async_get_result(goal_handle.get());
+    ASSERT_TRUE(wait_until_future_complete(future_result));
+    EXPECT_EQ(future_result.get().result->outcome, mbf_msgs::action::MoveBase::Result::SUCCESS);
+  }
+}
+
+TEST_F(SimpleNavReplanningTest, moveBaseAppliesOscillationTimeoutAtStartup)
+{
+  initReplanningTest(
+    rclcpp::NodeOptions(default_node_options_)
+    .append_parameter_override("oscillation_timeout", 0.5)
+    .append_parameter_override("oscillation_angle", 0.0)); // disables the oscillation detection of exe_path
+  const auto goal_handle = action_client_move_base_ptr_->async_send_goal(move_base_goal_);
+  ASSERT_TRUE(wait_until_future_complete(goal_handle));
+  const auto future_result = action_client_move_base_ptr_->async_get_result(goal_handle.get());
+  ASSERT_TRUE(wait_until_future_complete(future_result));
+  EXPECT_EQ(future_result.get().result->outcome, mbf_msgs::action::MoveBase::Result::OSCILLATION);
+
+  // no replanning after move_base gave up
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  const size_t final_count = exe_path_goal_count_;
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  EXPECT_EQ(exe_path_goal_count_, final_count);
 }
