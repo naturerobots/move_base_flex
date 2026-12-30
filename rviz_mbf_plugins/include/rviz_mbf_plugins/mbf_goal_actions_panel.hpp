@@ -40,6 +40,8 @@
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <mbf_msgs/action/exe_path.hpp>
 #include <mbf_msgs/action/get_path.hpp>
+#include <mbf_msgs/action/refine_path.hpp>
+#include <nav_msgs/msg/path.hpp>
 #include <rclcpp_action/rclcpp_action.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/parameter_client.hpp>
@@ -55,17 +57,24 @@
 #include <QGroupBox>
 #include <QVBoxLayout>
 #include <QPushButton>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QStringList>
 
 #include <memory>
 #include <optional>
 #include <future>
 #include <thread>
 #include <atomic>
+#include <mutex>
+#include <string>
+#include <vector>
 
 namespace rviz_mbf_plugins
 {
 using GetPathClient = rclcpp_action::Client<mbf_msgs::action::GetPath>;
 using ExePathClient = rclcpp_action::Client<mbf_msgs::action::ExePath>;
+using RefinePathClient = rclcpp_action::Client<mbf_msgs::action::RefinePath>;
 
 class MbfGoalActionsPanel : public rviz_common::Panel
 {
@@ -82,37 +91,54 @@ public:
   void newGoalCallback(const geometry_msgs::msg::PoseStamped & msg);
 
 protected:
-  //! Sets up the properties widget, which contains editable fields that configures the panel (e.g. which topic to subscribe to)
-  void constructPropertiesWidget();
+  //! Creates the editable properties that configure the panel (e.g. which topic to subscribe to)
+  void constructProperties();
+  //! Creates a widget to edit the given properties, to be placed in the box they belong to
+  rviz_common::properties::PropertyTreeWidget * createPropertyTreeWidget(
+    const std::vector<rviz_common::properties::Property *> & properties);
   //! Sets up the goal input widget, which displays information about whether goal poses are being received
   void constructGoalInputWidget();
   //! Sets up the get path widget, which displays information about the currently active or previous get path action goal
   void constructGetPathWidget();
+  //! Sets up the refine path widget, in which the user can chain plan refiners between planner and controller
+  void constructRefinePathWidget();
   //! Sets up the exe path widget, which displays information about the currently active or previous exe path action
   void constructExePathWidget();
 
   void sendGetPathGoal(const mbf_msgs::action::GetPath::Goal & goal);
   void getPathResultCallback(const GetPathClient::GoalHandle::WrappedResult & wrapped_result);
 
+  //! Applies the refiners one after another, starting at idx, and executes the result. Nothing is executed if one fails
+  void refineAndExecutePath(
+    const nav_msgs::msg::Path & path, const std::vector<std::string> & refiners, size_t idx, uint64_t chain_id);
+  //! Stops the active refiner chain. Returns the cancelled goal, or nullptr if there was none
+  RefinePathClient::GoalHandle::SharedPtr stopRefineChain();
+
+  void executePath(const nav_msgs::msg::Path & path);
   void sendExePathGoal(const mbf_msgs::action::ExePath::Goal & goal);
   void exePathResultCallback(const ExePathClient::GoalHandle::WrappedResult & wrapped_result);
 
   //! Non-blocking connection checks, called periodically from the connection check threads
   void checkGetPathConnection();
+  void checkRefinePathConnection();
   void checkExePathConnection();
 
 Q_SIGNALS:
   void getPathServerStatusChanged(const QString & text, const QString & style);
   void getPathGoalStatusChanged(const QString & text, const QString & style);
+  void refinePathServerStatusChanged(const QString & text, const QString & style);
+  void refinePathGoalStatusChanged(const QString & text, const QString & style);
   void exePathServerStatusChanged(const QString & text, const QString & style);
   void exePathGoalStatusChanged(const QString & text, const QString & style);
-  void goalInputStatusChanged(const QString & text);
+  void goalInputStatusChanged(const QString & text, const QString & style);
 
 private Q_SLOTS:
   void updateGoalInputSubscription();
   void updateGetPathActionClient();
+  void updateRefinePathActionClient();
   void updateExePathActionClient();
   void stopGetPathAction();
+  void stopRefinePathAction();
   void stopExePathAction();
 
 protected:
@@ -133,6 +159,22 @@ protected:
 
   //! Goal handle of active get path action
   GetPathClient::GoalHandle::SharedPtr goal_handle_get_path_;
+
+  //! Action client for refining a path
+  mutable std::mutex refine_path_action_client_mutex_;
+  RefinePathClient::SharedPtr action_client_refine_path_;
+  std::shared_ptr<rclcpp::AsyncParametersClient> refiner_parameter_client_;
+  std::string refine_path_action_server_name_;
+  //! Selected refiners in the order they are applied, cached from the GUI thread
+  std::vector<std::string> selected_refiners_;
+  //! Increased when a refiner chain is stopped, so that its callbacks can be ignored
+  uint64_t refine_chain_id_ = 0;
+  //! Connection state, maintained by the connection check thread (guarded by refine_path_action_client_mutex_)
+  bool refine_path_connected_ = false;
+  bool refiner_list_requested_ = false;
+
+  //! Goal handle of active refine path action
+  RefinePathClient::GoalHandle::SharedPtr goal_handle_refine_path_;
 
   //! Action client for traversing a path
   mutable std::mutex exe_path_action_client_mutex_;
@@ -155,6 +197,9 @@ protected:
   std::atomic_bool executor_thread_stop_;
   std::thread executor_thread_;
 
+  //! If false, the path is only planned and refined. Set from the GUI thread
+  std::atomic_bool execute_path_{true};
+
   //! Retry counter for goal execution
   size_t goal_retry_cnt_;
   //! Current goal pose
@@ -165,11 +210,10 @@ protected:
   ////////////////
   QVBoxLayout * ui_layout_;
 
-  rviz_common::properties::PropertyTreeWidget*    properity_tree_widget_;
-  rviz_common::properties::PropertyTreeModel*     properity_tree_model_;
   rviz_common::properties::RosTopicProperty*      goal_input_topic_;
   rviz_common::properties::RosActionProperty*     get_path_action_server_path_;
   rviz_common::properties::EditableEnumProperty*  planner_name_property_;
+  rviz_common::properties::RosActionProperty*     refine_path_action_server_path_;
   rviz_common::properties::RosActionProperty*     exe_path_action_server_path_;
   rviz_common::properties::EditableEnumProperty*  controller_name_property_;
 
@@ -190,6 +234,22 @@ protected:
   QLabel * get_path_action_goal_status_;
   QPushButton * stop_get_path_button_;
 
+  void setRefinePathServerStatusMessage(const QString & text, const QString& style);
+  void setRefinePathGoalStatusMessage(const QString & text, const QString& style);
+  //! Only call the following functions from the GUI thread
+  void addRefiner(const QString & name);
+  void setAvailableRefiners(const std::vector<std::string> & names);
+  void cacheSelectedRefiners();
+
+  QGroupBox * refine_path_ui_box_;
+  QLabel * refine_path_action_server_status_;
+  QLabel * refine_path_action_goal_status_;
+  QVBoxLayout * refiner_chain_ui_layout_;
+  QPushButton * add_refiner_button_;
+  //! One combo box per refiner in the chain
+  std::vector<QComboBox *> refiner_combo_boxes_;
+  QStringList available_refiners_;
+
   void setExePathServerStatusMessage(const QString & text, const QString& style);
   void setExePathGoalStatusMessage(const QString & text, const QString& style);
 
@@ -202,6 +262,7 @@ protected:
   QLabel * exe_path_action_goal_status_desc_;
   QLabel * exe_path_action_goal_status_;
   QPushButton * stop_exe_path_button_;
+  QCheckBox * execute_path_check_box_;
 };
 
 } // namespace rviz_mbf_plugins

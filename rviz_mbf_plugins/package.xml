@@ -20,6 +20,7 @@
   <depend>rclcpp_action</depend>
   <depend>pluginlib</depend>
   <depend>mbf_msgs</depend>
+  <depend>nav_msgs</depend>
   <depend>rviz_common</depend>
   <depend>geometry_msgs</depend>
 

@@ -42,11 +42,13 @@
 
 #include <rviz_common/display_context.hpp>
 #include <QGroupBox>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <QMetaObject>
 
 #include <mbf_msgs/action/exe_path.hpp>
 
+#include <algorithm>
 #include <atomic>
 
 namespace rviz_mbf_plugins
@@ -67,22 +69,38 @@ MbfGoalActionsPanel::MbfGoalActionsPanel(QWidget * parent)
 : Panel(parent)
   , goal_retry_cnt_(0)
 {
-  constructPropertiesWidget();
+  constructProperties();
   constructGoalInputWidget();
   constructGetPathWidget();
+  constructRefinePathWidget();
   constructExePathWidget();
 
   // outermost layout: put different widgets in vertical box
   ui_layout_ = new QVBoxLayout();
-  ui_layout_->addWidget(properity_tree_widget_);
   ui_layout_->addWidget(goal_input_ui_box_);
   ui_layout_->addWidget(get_path_ui_box_);
+  ui_layout_->addWidget(refine_path_ui_box_);
   ui_layout_->addWidget(exe_path_ui_box_);
-  setLayout(ui_layout_);
+  ui_layout_->addStretch(1); // do not stretch the boxes if the panel is higher than needed
+
+  // the panel grows with every refiner, so make it scrollable
+  auto * content = new QWidget();
+  content->setLayout(ui_layout_);
+  auto * scroll_area = new QScrollArea();
+  scroll_area->setWidgetResizable(true);
+  scroll_area->setFrameShape(QFrame::NoFrame);
+  scroll_area->setWidget(content);
+  auto * panel_layout = new QVBoxLayout();
+  panel_layout->setContentsMargins(0, 0, 0, 0);
+  panel_layout->addWidget(scroll_area);
+  setLayout(panel_layout);
 
   // Wire status signals to widget updates. AutoConnection: direct on GUI thread, queued from other threads.
   connect(this, &MbfGoalActionsPanel::goalInputStatusChanged,
-    goal_input_status_, &QLabel::setText);
+    this, [this](const QString& t, const QString& s) {
+      goal_input_status_->setText(t);
+      goal_input_status_->setStyleSheet(s);
+    });
   connect(this, &MbfGoalActionsPanel::getPathServerStatusChanged,
     this, [this](const QString& t, const QString& s) {
       get_path_action_server_status_->setText(t);
@@ -92,6 +110,16 @@ MbfGoalActionsPanel::MbfGoalActionsPanel(QWidget * parent)
     this, [this](const QString& t, const QString& s) {
       get_path_action_goal_status_->setText(t);
       get_path_action_goal_status_->setStyleSheet(s);
+    });
+  connect(this, &MbfGoalActionsPanel::refinePathServerStatusChanged,
+    this, [this](const QString& t, const QString& s) {
+      refine_path_action_server_status_->setText(t);
+      refine_path_action_server_status_->setStyleSheet(s);
+    });
+  connect(this, &MbfGoalActionsPanel::refinePathGoalStatusChanged,
+    this, [this](const QString& t, const QString& s) {
+      refine_path_action_goal_status_->setText(t);
+      refine_path_action_goal_status_->setStyleSheet(s);
     });
   connect(this, &MbfGoalActionsPanel::exePathServerStatusChanged,
     this, [this](const QString& t, const QString& s) {
@@ -125,60 +153,78 @@ MbfGoalActionsPanel::~MbfGoalActionsPanel() {
   }
 }
 
-void MbfGoalActionsPanel::constructPropertiesWidget()
+void MbfGoalActionsPanel::constructProperties()
 {
-  properity_tree_model_ = new rviz_common::properties::PropertyTreeModel(
-    new rviz_common::properties::Property());
-
   goal_input_topic_ = new rviz_common::properties::RosTopicProperty(
     "Goal Topic", notset_goal_input_topic,
     QString::fromStdString(rosidl_generator_traits::name<geometry_msgs::msg::PoseStamped>()),
     "Goal input topic to subscribe to",
     nullptr,
     SLOT(updateGoalInputSubscription()), this);
-  properity_tree_model_->getRoot()->addChild(goal_input_topic_);
   
   get_path_action_server_path_ = new rviz_common::properties::RosActionProperty(
     "Planner Action", notset_action_server_path, "mbf_msgs/action/GetPath",
     "ROS path to move base flex get_path action server",
     nullptr,
     SLOT(updateGetPathActionClient()), this);
-  properity_tree_model_->getRoot()->addChild(get_path_action_server_path_);
 
   planner_name_property_ = new rviz_common::properties::EditableEnumProperty(
     "Planner Name", "", "Key name of planner to use (must defined in config), e.g. 'GridBased' or 'mesh_planner'");
-  properity_tree_model_->getRoot()->addChild(planner_name_property_);
   // Keep cached name in sync with the property (signal runs on GUI thread)
   connect(planner_name_property_, &rviz_common::properties::Property::changed, this, [this]() {
     std::unique_lock<std::mutex> lock(get_path_action_client_mutex_);
     get_path_planner_name_ = planner_name_property_->getStdString();
   });
 
+  refine_path_action_server_path_ = new rviz_common::properties::RosActionProperty(
+    "Refiner Action", notset_action_server_path, "mbf_msgs/action/RefinePath",
+    "ROS path to move base flex refine_path action server. Only needed if refiners are used",
+    nullptr,
+    SLOT(updateRefinePathActionClient()), this);
+
   exe_path_action_server_path_ = new rviz_common::properties::RosActionProperty(
     "Controller Action", notset_action_server_path, "mbf_msgs/action/ExePath",
     "ROS path to move base flex exe_path action server",
     nullptr,
     SLOT(updateExePathActionClient()), this);
-  properity_tree_model_->getRoot()->addChild(exe_path_action_server_path_);
 
   controller_name_property_ = new rviz_common::properties::EditableEnumProperty(
     "Controller Name", "", "Key name of planner to use (must defined in config), e.g. 'mppi' or 'mesh_controller'");
-  properity_tree_model_->getRoot()->addChild(controller_name_property_);
   // Keep cached name in sync with the property (signal runs on GUI thread)
   connect(controller_name_property_, &rviz_common::properties::Property::changed, this, [this]() {
     std::unique_lock<std::mutex> lock(exe_path_action_client_mutex_);
     exe_path_controller_name_ = controller_name_property_->getStdString();
   });
+}
 
-  properity_tree_widget_ = new rviz_common::properties::PropertyTreeWidget();
-  properity_tree_widget_->setModel(properity_tree_model_);
+rviz_common::properties::PropertyTreeWidget * MbfGoalActionsPanel::createPropertyTreeWidget(
+  const std::vector<rviz_common::properties::Property *> & properties)
+{
+  auto * model = new rviz_common::properties::PropertyTreeModel(new rviz_common::properties::Property());
+  for(rviz_common::properties::Property * property : properties)
+  {
+    model->getRoot()->addChild(property);
+  }
+
+  auto * widget = new rviz_common::properties::PropertyTreeWidget();
+  widget->setModel(model);
+  // exactly fit the properties
+  widget->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  widget->setFixedHeight(widget->sizeHintForRow(0) * static_cast<int>(properties.size()) + 2 * widget->frameWidth());
+  return widget;
 }
 
 void MbfGoalActionsPanel::constructGoalInputWidget()
 {
-  goal_input_status_ = new QLabel("No goal received");
+  goal_input_status_ = new QLabel("Waiting");
+  goal_input_status_->setStyleSheet(status_neutral);
+  auto * status_layout = new QHBoxLayout();
+  status_layout->addWidget(new QLabel("Goal:"));
+  status_layout->addWidget(goal_input_status_);
+
   goal_input_ui_layout_ = new QVBoxLayout();
-  goal_input_ui_layout_->addWidget(goal_input_status_);
+  goal_input_ui_layout_->addWidget(createPropertyTreeWidget({goal_input_topic_}));
+  goal_input_ui_layout_->addLayout(status_layout);
   goal_input_ui_box_ = new QGroupBox("Goal Input");
   goal_input_ui_box_->setLayout(goal_input_ui_layout_);
 }
@@ -202,12 +248,116 @@ void MbfGoalActionsPanel::constructGetPathWidget()
   connect(stop_get_path_button_, &QPushButton::clicked, this, &MbfGoalActionsPanel::stopGetPathAction);
 
   get_path_ui_layout_ = new QVBoxLayout();
+  get_path_ui_layout_->addWidget(createPropertyTreeWidget({get_path_action_server_path_, planner_name_property_}));
   get_path_ui_layout_->addLayout(get_path_ui_layout_server_status_);
   get_path_ui_layout_->addLayout(get_path_ui_layout_goal_status_);
   get_path_ui_layout_->addWidget(stop_get_path_button_);
 
   get_path_ui_box_ = new QGroupBox("Get Path");
   get_path_ui_box_->setLayout(get_path_ui_layout_);
+}
+
+void MbfGoalActionsPanel::constructRefinePathWidget()
+{
+  refine_path_action_server_status_ = new QLabel("input path");
+  auto * server_status_layout = new QHBoxLayout();
+  server_status_layout->addWidget(new QLabel("Server:"));
+  server_status_layout->addWidget(refine_path_action_server_status_);
+
+  refiner_chain_ui_layout_ = new QVBoxLayout();
+
+  add_refiner_button_ = new QPushButton("Add Refiner");
+  add_refiner_button_->setEnabled(false);
+  connect(add_refiner_button_, &QPushButton::clicked, this, [this]() {
+    addRefiner(available_refiners_.value(0));
+    Q_EMIT configChanged();
+  });
+
+  refine_path_action_goal_status_ = new QLabel("None sent yet");
+  refine_path_action_goal_status_->setWordWrap(true);
+  auto * goal_status_layout = new QHBoxLayout();
+  goal_status_layout->addWidget(new QLabel("Goal:"));
+  goal_status_layout->addWidget(refine_path_action_goal_status_);
+
+  auto * stop_button = new QPushButton("Stop Refiner Action");
+  connect(stop_button, &QPushButton::clicked, this, &MbfGoalActionsPanel::stopRefinePathAction);
+
+  auto * layout = new QVBoxLayout();
+  layout->addWidget(createPropertyTreeWidget({refine_path_action_server_path_}));
+  layout->addLayout(server_status_layout);
+  layout->addLayout(refiner_chain_ui_layout_);
+  layout->addWidget(add_refiner_button_);
+  layout->addLayout(goal_status_layout);
+  layout->addWidget(stop_button);
+
+  refine_path_ui_box_ = new QGroupBox("Refine Path");
+  refine_path_ui_box_->setLayout(layout);
+}
+
+void MbfGoalActionsPanel::addRefiner(const QString & name)
+{
+  auto * combo_box = new QComboBox();
+  combo_box->addItems(available_refiners_);
+  if(combo_box->findText(name) < 0)
+  {
+    combo_box->addItem(name); // from the RViz config, but not known by the server (yet)
+  }
+  combo_box->setCurrentText(name);
+  auto * remove_button = new QPushButton("Remove");
+
+  auto * row = new QWidget();
+  auto * row_layout = new QHBoxLayout(row);
+  row_layout->setContentsMargins(0, 0, 0, 0);
+  row_layout->addWidget(combo_box, 1);
+  row_layout->addWidget(remove_button);
+  refiner_chain_ui_layout_->addWidget(row);
+  refiner_combo_boxes_.push_back(combo_box);
+
+  connect(combo_box, &QComboBox::currentTextChanged, this, [this]() {
+    cacheSelectedRefiners();
+    Q_EMIT configChanged();
+  });
+  connect(remove_button, &QPushButton::clicked, this, [this, row, combo_box]() {
+    refiner_combo_boxes_.erase(std::find(refiner_combo_boxes_.begin(), refiner_combo_boxes_.end(), combo_box));
+    row->deleteLater();
+    cacheSelectedRefiners();
+    Q_EMIT configChanged();
+  });
+  cacheSelectedRefiners();
+}
+
+void MbfGoalActionsPanel::setAvailableRefiners(const std::vector<std::string> & names)
+{
+  available_refiners_.clear();
+  for(const std::string & name : names)
+  {
+    available_refiners_.append(QString::fromStdString(name));
+  }
+  add_refiner_button_->setEnabled(!available_refiners_.isEmpty());
+
+  for(QComboBox * combo_box : refiner_combo_boxes_)
+  {
+    const QSignalBlocker blocker(combo_box);
+    const QString selected = combo_box->currentText();
+    combo_box->clear();
+    combo_box->addItems(available_refiners_);
+    if(combo_box->findText(selected) < 0)
+    {
+      combo_box->addItem(selected);
+    }
+    combo_box->setCurrentText(selected);
+  }
+}
+
+void MbfGoalActionsPanel::cacheSelectedRefiners()
+{
+  std::vector<std::string> selected;
+  for(const QComboBox * combo_box : refiner_combo_boxes_)
+  {
+    selected.push_back(combo_box->currentText().toStdString());
+  }
+  std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+  selected_refiners_ = selected;
 }
 
 void MbfGoalActionsPanel::constructExePathWidget()
@@ -225,10 +375,20 @@ void MbfGoalActionsPanel::constructExePathWidget()
   exe_path_ui_layout_goal_status_->addWidget(exe_path_action_goal_status_desc_);
   exe_path_ui_layout_goal_status_->addWidget(exe_path_action_goal_status_);
 
+  execute_path_check_box_ = new QCheckBox("Execute path");
+  execute_path_check_box_->setToolTip("Uncheck to only plan and refine. Does not stop a running controller");
+  execute_path_check_box_->setChecked(execute_path_);
+  connect(execute_path_check_box_, &QCheckBox::toggled, this, [this](bool checked) {
+    execute_path_ = checked;
+    Q_EMIT configChanged();
+  });
+
   stop_exe_path_button_ = new QPushButton("Stop Controller Action");
   connect(stop_exe_path_button_, &QPushButton::clicked, this, &MbfGoalActionsPanel::stopExePathAction);
 
   exe_path_ui_layout_ = new QVBoxLayout();
+  exe_path_ui_layout_->addWidget(createPropertyTreeWidget({exe_path_action_server_path_, controller_name_property_}));
+  exe_path_ui_layout_->addWidget(execute_path_check_box_);
   exe_path_ui_layout_->addLayout(exe_path_ui_layout_server_status_);
   exe_path_ui_layout_->addLayout(exe_path_ui_layout_goal_status_);
   exe_path_ui_layout_->addWidget(stop_exe_path_button_);
@@ -242,7 +402,14 @@ void MbfGoalActionsPanel::save(rviz_common::Config config) const
   Panel::save(config);
   goal_input_topic_->save(config.mapMakeChild("goal_input_topic"));
   get_path_action_server_path_->save(config.mapMakeChild("get_path_action_server_path"));
+  refine_path_action_server_path_->save(config.mapMakeChild("refine_path_action_server_path"));
+  rviz_common::Config refiners = config.mapMakeChild("refiners");
+  for(const QComboBox * combo_box : refiner_combo_boxes_)
+  {
+    refiners.listAppendNew().setValue(combo_box->currentText());
+  }
   exe_path_action_server_path_->save(config.mapMakeChild("exe_path_action_server_path"));
+  config.mapSetValue("execute_path", execute_path_check_box_->isChecked());
 }
 
 void MbfGoalActionsPanel::load(const rviz_common::Config & config)
@@ -250,7 +417,16 @@ void MbfGoalActionsPanel::load(const rviz_common::Config & config)
   Panel::load(config);
   goal_input_topic_->load(config.mapGetChild("goal_input_topic"));
   get_path_action_server_path_->load(config.mapGetChild("get_path_action_server_path"));
+  refine_path_action_server_path_->load(config.mapGetChild("refine_path_action_server_path"));
+  const rviz_common::Config refiners = config.mapGetChild("refiners");
+  for(int i = 0; i < refiners.listLength(); ++i)
+  {
+    addRefiner(refiners.listChildAt(i).getValue().toString());
+  }
   exe_path_action_server_path_->load(config.mapGetChild("exe_path_action_server_path"));
+  bool execute_path = true;
+  config.mapGetBool("execute_path", &execute_path);
+  execute_path_check_box_->setChecked(execute_path);
 }
 
 void MbfGoalActionsPanel::updateGoalInputSubscription()
@@ -276,6 +452,17 @@ std::string node_name_guess(const std::string& topic)
     return topic.substr(0, pos);
   } else {
     return "";
+  }
+}
+
+// returns an empty list if the parameter is not set or has another type
+std::vector<std::string> get_name_list(const std::shared_future<std::vector<rclcpp::Parameter>> & future)
+{
+  try {
+    const std::vector<rclcpp::Parameter> parameters = future.get();
+    return parameters.empty() ? std::vector<std::string>() : parameters[0].as_string_array();
+  } catch (const std::exception &) {
+    return {};
   }
 }
 
@@ -422,12 +609,11 @@ void MbfGoalActionsPanel::checkGetPathConnection()
   planner_parameter_client_->get_parameters({"planners"},
     [this, selected_server](std::shared_future<std::vector<rclcpp::Parameter>> future) {
       // Parameter client callback runs on executor thread — marshal Qt property access to GUI thread.
-      auto parameters = future.get();
-      QMetaObject::invokeMethod(this, [this, selected_server, parameters]() {
-        if(!parameters.empty())
+      const std::vector<std::string> planners = get_name_list(future);
+      QMetaObject::invokeMethod(this, [this, selected_server, planners]() {
+        if(!planners.empty())
         {
           planner_name_property_->clearOptions();
-          const std::vector<std::string> planners = parameters[0].as_string_array();
           for(const std::string& planner : planners)
           {
             planner_name_property_->addOptionStd(planner);
@@ -437,6 +623,103 @@ void MbfGoalActionsPanel::checkGetPathConnection()
         } else {
           setGetPathServerStatusMessage("No planner found!", status_error);
           RCLCPP_WARN_STREAM(this->ros_node_->get_logger(), "No planner found for planner action " << selected_server);
+        }
+      }, Qt::QueuedConnection);
+    });
+}
+
+void MbfGoalActionsPanel::updateRefinePathActionClient()
+{
+  // Runs on the GUI thread, see updateGetPathActionClient
+  const std::string selected_server = refine_path_action_server_path_->getAction().toStdString();
+  {
+    std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+    if(action_client_refine_path_ && selected_server == refine_path_action_server_name_)
+    {
+      // nothing changed
+      return;
+    }
+  }
+
+  stopRefineChain();
+  setRefinePathGoalStatusMessage("none sent yet", status_neutral);
+
+  std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+  action_client_refine_path_.reset();
+  refiner_parameter_client_.reset();
+  refine_path_action_server_name_.clear();
+  refine_path_connected_ = false;
+  refiner_list_requested_ = false;
+
+  if(selected_server == notset_action_server_path)
+  {
+    setRefinePathServerStatusMessage("waiting for input", status_neutral);
+    return;
+  }
+
+  try {
+    action_client_refine_path_ = rclcpp_action::create_client<mbf_msgs::action::RefinePath>(ros_node_, selected_server);
+  } catch (const std::exception& e) {
+    RCLCPP_ERROR_STREAM(ros_node_->get_logger(), "Failed to create action client for refine_path action server at " << selected_server << ": " << e.what());
+    setRefinePathServerStatusMessage("connection failed!", status_error);
+    return;
+  }
+  refiner_parameter_client_ = std::make_shared<rclcpp::AsyncParametersClient>(ros_node_, node_name_guess(selected_server));
+  refine_path_action_server_name_ = selected_server;
+  setRefinePathServerStatusMessage("connecting...", status_info);
+}
+
+void MbfGoalActionsPanel::checkRefinePathConnection()
+{
+  // Runs on the connection check thread. Only non-blocking calls in here.
+  std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+  if(!action_client_refine_path_ || !refiner_parameter_client_)
+  {
+    return;
+  }
+
+  if(!action_client_refine_path_->action_server_is_ready())
+  {
+    if(refine_path_connected_)
+    {
+      RCLCPP_WARN_STREAM(ros_node_->get_logger(), "Connection to refine_path action server lost. Waiting for it to come back...");
+      ++refine_chain_id_;
+      goal_handle_refine_path_.reset();
+      setRefinePathGoalStatusMessage("none sent yet", status_neutral);
+    }
+    refine_path_connected_ = false;
+    refiner_list_requested_ = false;
+    setRefinePathServerStatusMessage("waiting for server...", status_warning);
+    return;
+  }
+  refine_path_connected_ = true;
+
+  if(refiner_list_requested_)
+  {
+    // the parameter callback sets the final status
+    return;
+  }
+
+  if(!refiner_parameter_client_->service_is_ready())
+  {
+    setRefinePathServerStatusMessage("connecting to parameters...", status_info);
+    return;
+  }
+
+  // update list of refiners
+  refiner_list_requested_ = true;
+  setRefinePathServerStatusMessage("updating refiner list...", status_info);
+  refiner_parameter_client_->get_parameters({"plan_refiners"},
+    [this](std::shared_future<std::vector<rclcpp::Parameter>> future) {
+      // Parameter client callback runs on executor thread — marshal Qt access to GUI thread.
+      const std::vector<std::string> refiners = get_name_list(future);
+      QMetaObject::invokeMethod(this, [this, refiners]() {
+        setAvailableRefiners(refiners);
+        if(!refiners.empty())
+        {
+          setRefinePathServerStatusMessage("ready", status_success);
+        } else {
+          setRefinePathServerStatusMessage("No refiner found!", status_warning);
         }
       }, Qt::QueuedConnection);
     });
@@ -557,12 +840,11 @@ void MbfGoalActionsPanel::checkExePathConnection()
   controller_parameter_client_->get_parameters({"controllers"},
     [this, selected_server](std::shared_future<std::vector<rclcpp::Parameter>> future) {
       // Parameter client callback runs on executor thread — marshal Qt property access to GUI thread.
-      auto parameters = future.get();
-      QMetaObject::invokeMethod(this, [this, selected_server, parameters]() {
-        if(!parameters.empty())
+      const std::vector<std::string> controllers = get_name_list(future);
+      QMetaObject::invokeMethod(this, [this, selected_server, controllers]() {
+        if(!controllers.empty())
         {
           controller_name_property_->clearOptions();
-          const std::vector<std::string> controllers = parameters[0].as_string_array();
           for(const std::string& controller : controllers)
           {
             controller_name_property_->addOptionStd(controller);
@@ -613,6 +895,17 @@ void MbfGoalActionsPanel::stopGetPathAction()
   });
 }
 
+void MbfGoalActionsPanel::stopRefinePathAction()
+{
+  // stops the whole chain, so the path is not executed either
+  if(stopRefineChain())
+  {
+    setRefinePathGoalStatusMessage("Refiner action stopped", status_warning);
+  } else {
+    setRefinePathGoalStatusMessage("No refiner goal to stop", status_neutral);
+  }
+}
+
 void MbfGoalActionsPanel::stopExePathAction()
 {
   std::unique_lock<std::mutex> lock(exe_path_action_client_mutex_);
@@ -649,6 +942,7 @@ void MbfGoalActionsPanel::onInitialize()
   const auto rviz_ros_node_abstraction = getDisplayContext()->getRosNodeAbstraction();
   goal_input_topic_->initialize(rviz_ros_node_abstraction);
   get_path_action_server_path_->initialize(rviz_ros_node_abstraction);
+  refine_path_action_server_path_->initialize(rviz_ros_node_abstraction);
   exe_path_action_server_path_->initialize(rviz_ros_node_abstraction);
 
   // rviz node is spinned externally. But we need full control when calling action clients
@@ -658,6 +952,7 @@ void MbfGoalActionsPanel::onInitialize()
   conn_check_thread_get_path_ = std::thread([this]() -> void {
     while (rclcpp::ok() && !conn_check_thread_get_path_stop_) {
       checkGetPathConnection();
+      checkRefinePathConnection();
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
   });
@@ -684,8 +979,9 @@ void MbfGoalActionsPanel::onInitialize()
 
 void MbfGoalActionsPanel::newGoalCallback(const geometry_msgs::msg::PoseStamped & msg)
 {
-  emit goalInputStatusChanged(QString("Goal received at t=%1").arg(msg.header.stamp.sec));
+  emit goalInputStatusChanged(QString("Received (t=%1)").arg(msg.header.stamp.sec), status_success);
 
+  stopRefineChain();
   goal_retry_cnt_ = 0;
   current_goal_ = msg;
   mbf_msgs::action::GetPath::Goal get_path_goal;
@@ -787,35 +1083,16 @@ void MbfGoalActionsPanel::getPathResultCallback(
     {
       setGetPathGoalStatusMessage(QString("Succeeded. Path cost %1").arg(wrapped_result.result->cost), status_success);
 
-      mbf_msgs::action::ExePath::Goal exe_path_goal;
-      exe_path_goal.path = wrapped_result.result->path;
-
-      // copy client and active goal under the lock, use the copies outside of it
-      ExePathClient::SharedPtr client;
-      ExePathClient::GoalHandle::SharedPtr active_goal;
+      stopRefineChain();
+      std::unique_lock<std::mutex> refine_lock(refine_path_action_client_mutex_);
+      const std::vector<std::string> refiners = selected_refiners_; // cached from GUI thread, protected by mutex
+      const uint64_t chain_id = refine_chain_id_;
+      refine_lock.unlock();
+      if(refiners.empty())
       {
-        std::unique_lock<std::mutex> lock(exe_path_action_client_mutex_);
-        exe_path_goal.controller = exe_path_controller_name_; // cached from GUI thread, protected by mutex
-        client = action_client_exe_path_;
-        active_goal = goal_handle_exe_path_;
+        setRefinePathGoalStatusMessage("No refiners selected", status_neutral);
       }
-
-      if(!client)
-      {
-        RCLCPP_ERROR_STREAM(ros_node_->get_logger(), "Exe_path action client not initialized. Cannot send goal.");
-        setExePathGoalStatusMessage("Not sent: no controller action selected", status_error);
-        break;
-      }
-      if(!client->action_server_is_ready())
-      {
-        RCLCPP_ERROR_STREAM(ros_node_->get_logger(), "Exe_path action server is not connected. Cannot send goal.");
-        setExePathGoalStatusMessage("Not sent: controller server not connected", status_error);
-        break;
-      }
-
-      // move_base_flex allows smooth transitions when replanning by sending a new goal *without*
-      // cancelling the current goal. The old goal will then succeed with the preempted error code.
-      sendExePathGoal(exe_path_goal);
+      refineAndExecutePath(wrapped_result.result->path, refiners, 0, chain_id);
       break;
     }
     case rclcpp_action::ResultCode::ABORTED:
@@ -835,6 +1112,151 @@ void MbfGoalActionsPanel::getPathResultCallback(
   {
     goal_handle_get_path_.reset();
   }
+}
+
+void MbfGoalActionsPanel::refineAndExecutePath(
+  const nav_msgs::msg::Path & path, const std::vector<std::string> & refiners, size_t idx, uint64_t chain_id)
+{
+  if(idx >= refiners.size())
+  {
+    executePath(path);
+    return;
+  }
+
+  RefinePathClient::SharedPtr client;
+  {
+    std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+    if(chain_id != refine_chain_id_)
+    {
+      return;
+    }
+    client = action_client_refine_path_;
+  }
+
+  // never execute the unrefined path if refiners are selected
+  if(!client || !client->action_server_is_ready())
+  {
+    RCLCPP_ERROR_STREAM(ros_node_->get_logger(), "Refine_path action server is not connected. Path is not executed.");
+    setRefinePathGoalStatusMessage("Not sent: refiner server not connected", status_error);
+    return;
+  }
+
+  mbf_msgs::action::RefinePath::Goal goal;
+  goal.path = path;
+  goal.refiner = refiners[idx];
+  const QString progress = QString("%1/%2 %3").arg(idx + 1).arg(refiners.size()).arg(QString::fromStdString(refiners[idx]));
+
+  RefinePathClient::SendGoalOptions options;
+  options.goal_response_callback =
+    [this, client, progress, chain_id](const RefinePathClient::GoalHandle::SharedPtr & goal_handle) {
+      std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+      if(chain_id != refine_chain_id_)
+      {
+        // stopped before the server accepted the goal
+        lock.unlock();
+        if(goal_handle)
+        {
+          client->async_cancel_goal(goal_handle);
+        }
+        return;
+      }
+      goal_handle_refine_path_ = goal_handle;
+      if(goal_handle) {
+        setRefinePathGoalStatusMessage(progress + " running", status_info);
+      } else {
+        setRefinePathGoalStatusMessage(progress + " rejected", status_error);
+      }
+    };
+  options.result_callback =
+    [this, refiners, idx, progress, chain_id](const RefinePathClient::GoalHandle::WrappedResult & wrapped_result) {
+      {
+        std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+        if(chain_id != refine_chain_id_)
+        {
+          return;
+        }
+        goal_handle_refine_path_.reset();
+      }
+
+      const QString message = QString::fromStdString(wrapped_result.result->message);
+      if(wrapped_result.code == rclcpp_action::ResultCode::CANCELED)
+      {
+        setRefinePathGoalStatusMessage(progress + " cancelled. " + message, status_warning);
+        return;
+      }
+      if(wrapped_result.code != rclcpp_action::ResultCode::SUCCEEDED || wrapped_result.result->refined_path.poses.empty())
+      {
+        setRefinePathGoalStatusMessage(progress + " failed. " + message, status_error);
+        return;
+      }
+      setRefinePathGoalStatusMessage(progress + " succeeded. " + message, status_success);
+      refineAndExecutePath(wrapped_result.result->refined_path, refiners, idx + 1, chain_id);
+    };
+
+  setRefinePathGoalStatusMessage(progress + " sent, awaiting response", status_info);
+  client->async_send_goal(goal, options);
+}
+
+RefinePathClient::GoalHandle::SharedPtr MbfGoalActionsPanel::stopRefineChain()
+{
+  RefinePathClient::SharedPtr client;
+  RefinePathClient::GoalHandle::SharedPtr active_goal;
+  {
+    std::unique_lock<std::mutex> lock(refine_path_action_client_mutex_);
+    ++refine_chain_id_;
+    client = action_client_refine_path_;
+    active_goal = std::move(goal_handle_refine_path_);
+    goal_handle_refine_path_.reset();
+  }
+
+  if(client && active_goal)
+  {
+    try {
+      client->async_cancel_goal(active_goal);
+    } catch (const rclcpp_action::exceptions::UnknownGoalHandleError &) {
+      // goal finished in the meantime
+    }
+  }
+  return active_goal;
+}
+
+void MbfGoalActionsPanel::executePath(const nav_msgs::msg::Path & path)
+{
+  if(!execute_path_)
+  {
+    setExePathGoalStatusMessage("Skipped", status_neutral);
+    return;
+  }
+
+  mbf_msgs::action::ExePath::Goal exe_path_goal;
+  exe_path_goal.path = path;
+
+  // copy client and active goal under the lock, use the copies outside of it
+  ExePathClient::SharedPtr client;
+  ExePathClient::GoalHandle::SharedPtr active_goal;
+  {
+    std::unique_lock<std::mutex> lock(exe_path_action_client_mutex_);
+    exe_path_goal.controller = exe_path_controller_name_; // cached from GUI thread, protected by mutex
+    client = action_client_exe_path_;
+    active_goal = goal_handle_exe_path_;
+  }
+
+  if(!client)
+  {
+    RCLCPP_ERROR_STREAM(ros_node_->get_logger(), "Exe_path action client not initialized. Cannot send goal.");
+    setExePathGoalStatusMessage("Not sent: no controller action selected", status_error);
+    return;
+  }
+  if(!client->action_server_is_ready())
+  {
+    RCLCPP_ERROR_STREAM(ros_node_->get_logger(), "Exe_path action server is not connected. Cannot send goal.");
+    setExePathGoalStatusMessage("Not sent: controller server not connected", status_error);
+    return;
+  }
+
+  // move_base_flex allows smooth transitions when replanning by sending a new goal *without*
+  // cancelling the current goal. The old goal will then succeed with the preempted error code.
+  sendExePathGoal(exe_path_goal);
 }
 
 void MbfGoalActionsPanel::sendExePathGoal(const mbf_msgs::action::ExePath::Goal & goal)
@@ -950,6 +1372,16 @@ void MbfGoalActionsPanel::setGetPathServerStatusMessage(const QString & text, co
 void MbfGoalActionsPanel::setGetPathGoalStatusMessage(const QString & text, const QString& style)
 {
   emit getPathGoalStatusChanged(text, style);
+}
+
+void MbfGoalActionsPanel::setRefinePathServerStatusMessage(const QString & text, const QString& style)
+{
+  emit refinePathServerStatusChanged(text, style);
+}
+
+void MbfGoalActionsPanel::setRefinePathGoalStatusMessage(const QString & text, const QString& style)
+{
+  emit refinePathGoalStatusChanged(text, style);
 }
 
 void MbfGoalActionsPanel::setExePathServerStatusMessage(const QString & text, const QString& style)
