@@ -12,6 +12,7 @@ find_package(rclcpp_action REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(mbf_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
 find_package(rviz_common REQUIRED)
 
 # Now detect which Qt version rviz_common brought in
@@ -45,6 +46,7 @@ target_link_libraries(rviz_mbf_plugins PUBLIC
   ${pluginlib_TARGETS}
   ${geometry_msgs_TARGETS}
   ${mbf_msgs_TARGETS}
+  ${nav_msgs_TARGETS}
   ${rviz_common_TARGETS}
   ${QT_TARGET}
 )
@@ -82,6 +84,7 @@ ament_export_dependencies(
   pluginlib
   geometry_msgs
   mbf_msgs
+  nav_msgs
   rviz_common  # also brings in the matching Qt version
 )
 
