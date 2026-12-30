@@ -9,7 +9,9 @@
 #include <mbf_abstract_nav/planner_action.hpp>
 #include <mbf_abstract_nav/abstract_planner_execution.hpp>
 
+#include <atomic>
 #include <string>
+#include <thread>
 
 using namespace mbf_abstract_nav;
 
@@ -25,11 +27,13 @@ struct MockPlanner : public AbstractPlanner
   MOCK_METHOD6(makePlan, uint32_t(const PoseStamped&, const PoseStamped&, double, std::vector<PoseStamped>&, double&,
                                   std::string&));
 
-  // the cancel call is for now uninteresting. if this changes, we can also mock it.
   bool cancel()
   {
+    canceled_ = true;
     return true;
   }
+
+  std::atomic<bool> canceled_{false};
 };
 
 using mbf_abstract_nav::AbstractPlannerExecution;
@@ -85,7 +89,7 @@ struct PlannerActionFixture : public Test
 
   rclcpp_action::CancelResponse cancelAction(ServerGoalHandlePtr goal_handle)
   {
-    planner_action_.cancel(goal_handle);
+    // same as in AbstractNavigationServer: the planner action reacts on the changed goal state
     return rclcpp_action::CancelResponse::ACCEPT;
   }
 
@@ -281,6 +285,40 @@ TEST_F(PlannerActionFixture, patExceeded)
   sendGoalAndWaitForResult(goal, result);
   EXPECT_EQ(result.code, rclcpp_action::ResultCode::ABORTED);
   EXPECT_EQ(result.result->outcome, mbf_msgs::action::GetPath::Result::PAT_EXCEEDED);
+}
+
+TEST_F(PlannerActionFixture, cancelReachesPlanner)
+{
+  // test case where the client cancels while the planner is still busy.
+  // the planner has to be told, so that it can stop early.
+  std::atomic<bool> planning{false};
+  EXPECT_CALL(*planner_, makePlan(_, _, _, _, _, _)).WillOnce(testing::InvokeWithoutArgs([&]() -> uint32_t {
+    planning = true;
+    const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (!planner_->canceled_ && std::chrono::steady_clock::now() < timeout)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return mbf_msgs::action::GetPath::Result::CANCELED;
+  }));
+
+  mbf_msgs::action::GetPath::Goal goal;
+  goal.use_start_pose = true;
+  goal.start_pose.header.frame_id = goal.target_pose.header.frame_id = global_frame_;
+
+  const auto goal_handle = action_client_->async_send_goal(goal);
+  ASSERT_EQ(rclcpp::spin_until_future_complete(node_, goal_handle, std::chrono::seconds(1)), rclcpp::FutureReturnCode::SUCCESS);
+  const auto future_result = action_client_->async_get_result(goal_handle.get());
+  for (int i = 0; i < 1000 && !planning; ++i)
+  {
+    rclcpp::spin_some(node_);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  ASSERT_TRUE(planning);
+
+  action_client_->async_cancel_goal(goal_handle.get());
+  ASSERT_EQ(rclcpp::spin_until_future_complete(node_, future_result, std::chrono::seconds(5)), rclcpp::FutureReturnCode::SUCCESS);
+  EXPECT_TRUE(planner_->canceled_);
+  EXPECT_EQ(future_result.get().code, rclcpp_action::ResultCode::CANCELED);
+  EXPECT_EQ(future_result.get().result->outcome, mbf_msgs::action::GetPath::Result::CANCELED);
 }
 
 int main(int argc, char** argv)

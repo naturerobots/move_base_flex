@@ -108,6 +108,7 @@ void PlannerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExe
       result->outcome = mbf_msgs::action::GetPath::Result::CANCELED;
       result->message = "Canceled by action client";
       planner_active = false;
+      execution.cancel();
       execution.stop();
       execution.join();
       goal_handle->canceled(result);

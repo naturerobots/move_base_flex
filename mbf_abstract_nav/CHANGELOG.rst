@@ -2,6 +2,10 @@
 Changelog for package mbf_abstract_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix canceling get_path and refine_path: the planner and plan refiner plugins are now told to cancel, instead of waiting until they are done
+
 1.3.1 (2026-12-29)
 ------------------
 * Fix crash when an action is destructed while a goal is still running: threads are now joined before the members they use are destructed
