@@ -13,14 +13,20 @@ class TestPlanner : public mbf_simple_core::SimplePlanner
     double tolerance, std::vector<geometry_msgs::msg::PoseStamped> & plan, double & cost,
     std::string & message) override
   {
+    if (!tf_) {
+      message = "No transform buffer";
+      return mbf_msgs::action::GetPath::Result::NOT_INITIALIZED;
+    }
     plan.push_back(start);
     plan.push_back(goal);
     return mbf_msgs::action::GetPath::Result::SUCCESS;
   }
   virtual bool cancel() override {return true;}
   virtual void initialize(
-    const std::string name,
-    const rclcpp::Node::SharedPtr & node_handle) override {}
+    const std::string name, const std::shared_ptr<::TF> & tf,
+    const rclcpp::Node::SharedPtr & node_handle) override {tf_ = tf;}
+
+  std::shared_ptr<::TF> tf_;
 };
 
 }  // namespace mbf_simple_nav

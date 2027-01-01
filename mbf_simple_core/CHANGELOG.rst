@@ -2,6 +2,11 @@
 Changelog for package mbf_simple_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* SimplePlanner, SimplePlanRefiner: add initialize(name, tf, node_handle), which passes the shared transform buffer, as for controllers and recovery behaviors
+* SimplePlanner, SimplePlanRefiner: initialize(name, node_handle) still works, but is deprecated and will be removed in 2.0.0. The new function will then be pure virtual. Calling the deprecated function gives a compiler warning, loading a plugin that only overrides the deprecated function logs a warning
+
 1.3.1 (2026-12-29)
 ------------------
 * No changes

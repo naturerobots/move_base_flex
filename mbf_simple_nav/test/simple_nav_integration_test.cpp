@@ -2,6 +2,8 @@
 #include <gtest/gtest.h>
 #include <action_msgs/msg/goal_status_array.hpp>
 #include <atomic>
+#include <mbf_simple_core/simple_plan_refiner.hpp>
+#include <mbf_simple_core/simple_planner.hpp>
 #include <mbf_simple_nav/simple_navigation_server.hpp>
 #include <mbf_test_utility/robot_simulator.hpp>
 #include <optional>
@@ -495,4 +497,54 @@ TEST_F(SimpleNavReplanningTest, moveBaseAppliesOscillationTimeoutAtStartup)
   const size_t final_count = exe_path_goal_count_;
   std::this_thread::sleep_for(std::chrono::milliseconds(500));
   EXPECT_EQ(exe_path_goal_count_, final_count);
+}
+
+// TODO(2.0.0): remove the following plugins and tests together with initialize(name, node_handle)
+struct PlannerWithoutInitialize : public mbf_simple_core::SimplePlanner
+{
+  uint32_t makePlan(
+    const geometry_msgs::msg::PoseStamped &, const geometry_msgs::msg::PoseStamped &, double,
+    std::vector<geometry_msgs::msg::PoseStamped> &, double &, std::string &) override {return 0;}
+  bool cancel() override {return true;}
+};
+
+struct PlannerWithDeprecatedInitialize : public PlannerWithoutInitialize
+{
+  void initialize(const std::string name, const rclcpp::Node::SharedPtr &) override {name_ = name;}
+  std::string name_;
+};
+
+struct PlanRefinerWithoutInitialize : public mbf_simple_core::SimplePlanRefiner
+{
+  uint32_t applyRefinement(
+    const std::vector<geometry_msgs::msg::PoseStamped> &, std::vector<geometry_msgs::msg::PoseStamped> &,
+    float &, float &, float &, std::string &) override {return 0;}
+  bool cancel() override {return true;}
+};
+
+struct PlanRefinerWithDeprecatedInitialize : public PlanRefinerWithoutInitialize
+{
+  void initialize(const std::string name, const rclcpp::Node::SharedPtr &) override {name_ = name;}
+  std::string name_;
+};
+
+// Plugins that only override initialize(name, node_handle) must still be initialized
+TEST(DeprecatedInitializeTest, isStillCalled)
+{
+  PlannerWithDeprecatedInitialize planner;
+  static_cast<mbf_simple_core::SimplePlanner &>(planner).initialize("planner", nullptr, nullptr);
+  EXPECT_EQ(planner.name_, "planner");
+
+  PlanRefinerWithDeprecatedInitialize plan_refiner;
+  static_cast<mbf_simple_core::SimplePlanRefiner &>(plan_refiner).initialize("refiner", nullptr, nullptr);
+  EXPECT_EQ(plan_refiner.name_, "refiner");
+}
+
+TEST(DeprecatedInitializeTest, throwsIfNoInitializeIsOverridden)
+{
+  PlannerWithoutInitialize planner;
+  EXPECT_THROW(planner.initialize("planner", nullptr, nullptr), std::logic_error);
+
+  PlanRefinerWithoutInitialize plan_refiner;
+  EXPECT_THROW(plan_refiner.initialize("refiner", nullptr, nullptr), std::logic_error);
 }

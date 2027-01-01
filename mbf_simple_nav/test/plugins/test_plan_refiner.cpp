@@ -16,6 +16,10 @@ class TestPlanRefiner : public mbf_simple_core::SimplePlanRefiner
     float & path_length_ratio,
     std::string & message) override
   {
+    if (!tf_) {
+      message = "No transform buffer";
+      return mbf_msgs::action::RefinePath::Result::INTERNAL_ERROR;
+    }
     refined_plan = plan;
     position_error = 0.0f;
     orientation_error = 0.0f;
@@ -25,8 +29,10 @@ class TestPlanRefiner : public mbf_simple_core::SimplePlanRefiner
 
   virtual bool cancel() override {return true;}
   virtual void initialize(
-    const std::string name,
-    const rclcpp::Node::SharedPtr & node_handle) override {}
+    const std::string name, const std::shared_ptr<::TF> & tf,
+    const rclcpp::Node::SharedPtr & node_handle) override {tf_ = tf;}
+
+  std::shared_ptr<::TF> tf_;
 };
 
 }  // namespace mbf_simple_nav
