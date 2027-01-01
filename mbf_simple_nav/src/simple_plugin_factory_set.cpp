@@ -10,13 +10,13 @@ namespace mbf_simple_nav
 void SimplePluginFactorySet::setInitializers(const TFPtr & tf_listener_ptr, const rclcpp::Node::SharedPtr & node)
 {
   planner_plugin_factory_.setInitializer(
-    [node](mbf_simple_core::SimplePlanner & planner, const std::string & name) {
-      planner.initialize(name, node);
+    [tf_listener_ptr, node](mbf_simple_core::SimplePlanner & planner, const std::string & name) {
+      planner.initialize(name, tf_listener_ptr, node);
       return true;  // simple plugins cannot report a failed initialization
     });
   plan_refiner_plugin_factory_.setInitializer(
-    [node](mbf_simple_core::SimplePlanRefiner & plan_refiner, const std::string & name) {
-      plan_refiner.initialize(name, node);
+    [tf_listener_ptr, node](mbf_simple_core::SimplePlanRefiner & plan_refiner, const std::string & name) {
+      plan_refiner.initialize(name, tf_listener_ptr, node);
       return true;  // simple plugins cannot report a failed initialization
     });
   controller_plugin_factory_.setInitializer(

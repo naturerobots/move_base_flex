@@ -40,9 +40,11 @@
 #define MBF_SIMPLE_CORE__SIMPLE_PLANNER_HPP_
 
 #include <mbf_abstract_core/abstract_planner.hpp>
+#include <mbf_utility/types.hpp>
 
 #include <rclcpp/rclcpp.hpp>
 #include <geometry_msgs/msg/pose_stamped.hpp>
+#include <stdexcept>
 #include <string>
 #include <memory>
 #include <vector>
@@ -98,11 +100,42 @@ namespace mbf_simple_core {
       virtual bool cancel() = 0;
 
       /**
-       * @brief Initialization function for the SimplePlanner
+       * @brief Initialization function for the SimplePlanner. Override this one in new plugins.
        * @param name The name of this planner
+       * @param tf A pointer to the transform buffer shared by all plugins; there is no need to create an own one
        * @param node_handle Node handle instance
        */
-      virtual void initialize(const std::string name, const rclcpp::Node::SharedPtr& node_handle) = 0;
+      // TODO(2.0.0): make this function pure virtual, as in SimpleController and SimpleRecovery
+      virtual void initialize(
+        const std::string name, const std::shared_ptr<::TF>& tf,
+        const rclcpp::Node::SharedPtr& node_handle)
+      {
+        // only reached if the plugin does not override this function
+        (void)tf;
+        RCLCPP_WARN(
+          node_handle ? node_handle->get_logger() : rclcpp::get_logger("mbf_simple_core"),
+          "Planner \"%s\" uses the deprecated initialize(name, node_handle), which will be removed in MBF 2.0.0. "
+          "Override initialize(name, tf, node_handle) instead.", name.c_str());
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+        initialize(name, node_handle);  // plugins that only override the deprecated function keep working
+#pragma GCC diagnostic pop
+      }
+
+      /**
+       * @brief Deprecated initialization function without transform buffer, only kept for existing plugins.
+       *        Override the function above instead.
+       * @param name The name of this planner
+       * @param node_handle Node handle instance
+       * @throws std::logic_error if the plugin overrides none of the two functions
+       */
+      // TODO(2.0.0): remove this function
+      [[deprecated("Use initialize(name, tf, node_handle) instead; this function will be removed in MBF 2.0.0")]]
+      virtual void initialize(const std::string name, const rclcpp::Node::SharedPtr& node_handle)
+      {
+        (void)node_handle;
+        throw std::logic_error("Planner \"" + name + "\" does not override initialize()");
+      }
 
       /**
        * @brief  Virtual destructor for the interface

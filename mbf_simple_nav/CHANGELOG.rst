@@ -2,6 +2,10 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* SimplePluginFactorySet: pass the shared transform buffer to planners and plan refiners
+
 1.3.1 (2026-12-29)
 ------------------
 * Fix deadlock in the integration test: stop the executor before destructing the nodes
