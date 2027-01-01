@@ -2,8 +2,8 @@
 Changelog for package rviz_mbf_plugins
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.2 (2027-01-01)
+------------------
 * Add plan refiners to the goal actions panel: a chain of refiners can be applied between planner and controller
 * Move the server and plugin selection of the goal actions panel into the respective boxes
 * Add option to the goal actions panel to only plan and refine, without executing the path

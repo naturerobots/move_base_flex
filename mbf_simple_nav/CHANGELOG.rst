@@ -2,8 +2,8 @@
 Changelog for package mbf_simple_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.3.2 (2027-01-01)
+------------------
 * SimplePluginFactorySet: pass the shared transform buffer to planners and plan refiners
 
 1.3.1 (2026-12-29)
