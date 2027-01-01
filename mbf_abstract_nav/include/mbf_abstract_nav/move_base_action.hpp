@@ -40,6 +40,8 @@
 #ifndef MBF_ABSTRACT_NAV__MOVE_BASE_ACTION_HPP_
 #define MBF_ABSTRACT_NAV__MOVE_BASE_ACTION_HPP_
 
+#include <atomic>
+#include <mutex>
 #include <thread>
 
 #include <rclcpp/duration.hpp>
@@ -123,7 +125,14 @@ protected:
 
   bool replanningActive() const;
 
+  //! Requests new paths with the planner frequency, while replanning is active
   void replanningThread();
+
+  //! Sends the new path to exe_path, if replanning is still active
+  void actionReplanResult(const rclcpp_action::ClientGoalHandle<GetPath>::WrappedResult & result);
+
+  //! Sends exe_path_goal_ to the controller, replacing the running goal
+  void sendExePathGoal();
 
   /**
    * Utility method that fills move base action result with the result of any of the action clients.
@@ -148,9 +157,11 @@ protected:
   }
 
   ExePath::Goal exe_path_goal_;
-  rclcpp_action::Client<ExePath>::SendGoalOptions exe_path_send_goal_options_;
+  //! Id of the latest exe_path goal; results and feedback of older goals are ignored
+  size_t exe_path_goal_id_;
   GetPath::Goal get_path_goal_;
-  std::shared_future<rclcpp_action::ClientGoalHandle<GetPath>::SharedPtr> get_path_goal_handle_;
+  //! Protects get_path_goal_, as the replanning thread also reads it
+  std::mutex get_path_goal_mtx_;
   rclcpp_action::Client<GetPath>::SendGoalOptions get_path_send_goal_options_;
   Recovery::Goal recovery_goal_;
   rclcpp_action::Client<Recovery>::SendGoalOptions recovery_send_goal_options_;
@@ -192,14 +203,17 @@ protected:
   rclcpp_action::Client<Recovery>::SharedPtr action_client_recovery_;
 
   //! current distance to goal (we will stop replanning if very close to avoid destabilizing the controller)
-  double dist_to_goal_;
+  std::atomic<double> dist_to_goal_;
 
-  //! Replanning period dynamically reconfigurable
-  rclcpp::Duration replanning_period_;
+  //! Replanning period in seconds, dynamically reconfigurable; 0 if replanning is disabled
+  std::atomic<double> replanning_period_;
 
   //! Replanning thread, running permanently
   std::thread replanning_thread_;
-  bool replanning_thread_shutdown_;
+  std::atomic<bool> replanning_thread_shutdown_;
+
+  //! true while the replanning thread waits for a new path
+  std::atomic<bool> replan_pending_;
 
   //! true, if recovery behavior for the MoveBase action is enabled.
   bool recovery_enabled_;
@@ -222,7 +236,7 @@ protected:
     FAILED
   };
 
-  MoveBaseActionState action_state_;
+  std::atomic<MoveBaseActionState> action_state_;
   MoveBaseActionState recovery_trigger_;
 };
 

@@ -5,6 +5,7 @@ Changelog for package mbf_abstract_nav
 Forthcoming
 -----------
 * Fix canceling get_path and refine_path: the planner and plan refiner plugins are now told to cancel, instead of waiting until they are done
+* Fix ``move_base`` never replanning and ignoring the initial values of ``planner_frequency``, ``oscillation_timeout`` and ``oscillation_distance``, see #402
 
 1.3.1 (2026-12-29)
 ------------------
