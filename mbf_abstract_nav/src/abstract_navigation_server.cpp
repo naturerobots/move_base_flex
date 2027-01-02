@@ -238,10 +238,10 @@ AbstractNavigationServer::~AbstractNavigationServer()
   // Stop the threads of all running goals first. They use members of the derived actions (e.g. publishers), which are
   // destructed before the base class of the actions joins the threads.
   // Not using stop() here, as it also sends cancel requests, which is not safe once the ROS context is shut down.
-  planner_action_->cancelAll();
-  plan_refiner_action_->cancelAll();
-  controller_action_->cancelAll();
-  recovery_action_->cancelAll();
+  planner_action_->shutdown();
+  plan_refiner_action_->shutdown();
+  controller_action_->shutdown();
+  recovery_action_->shutdown();
 
   // Loaded plugins are held by the action in which they are used and by their plugin manager. They must be
   // released before plugin_factory_set_ (e.g. pluginlib::ClassLoaders) is destructed. plugin_factory_set_ is

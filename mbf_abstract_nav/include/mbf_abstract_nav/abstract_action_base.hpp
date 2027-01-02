@@ -218,6 +218,14 @@ public:
       return;
     }
 
+    // a goal handed over before but not taken over by the worker yet gets replaced;
+    // it would never be completed otherwise (goal_handle is null before the first goal)
+    GoalHandlePtr replaced_goal;
+    if (slot.retrigger && slot.goal_handle)
+    {
+      replaced_goal = slot.goal_handle;
+    }
+
     // hand over the new goal and wake up the worker; a running goal gets preempted
     slot.goal_handle = goal_handle;
     slot.execution = execution_ptr;
@@ -229,6 +237,14 @@ public:
     if(!slot.thread.joinable())
     {
       slot.thread = std::thread(&AbstractActionBase::run, this, std::ref(slot));
+    }
+
+    lock.unlock();  // no ROS calls under the slot mutex
+    if (replaced_goal)
+    {
+      replaced_goal->abort(std::make_shared<typename Action::Result>());
+      RCLCPP_WARN_STREAM(
+        rclcpp::get_logger(name_), "\"" << name_ << "\": pending goal replaced by a new goal before it started.");
     }
   }
 
@@ -252,11 +268,13 @@ public:
   {
     while(true) 
     {
+      // once spawned, the thread sleeps unitl new request or shutdown 
       const auto [current_goal_handle, current_execution] = waitForNextGoal(slot);
       
       if(!current_goal_handle)
       {
-        return;  // shutdown requested
+        abortPendingGoalOnShutdown(slot);
+        return;
       }
 
       current_execution->preRun();
@@ -292,6 +310,30 @@ public:
   }
 
 protected:
+  /**
+   * @brief Aborts a goal handed over by start() but not taken over by the worker anymore.
+   * The last handled goal is already terminal and skipped by is_active().
+   * Call only from the worker after shutdown: no lock needed, since start() never writes the slot once shutdown is set.
+   */
+  void abortPendingGoalOnShutdown(ConcurrencySlot & slot)
+  {
+    if (slot.goal_handle && slot.goal_handle->is_active())
+    {
+      try
+      {
+        slot.goal_handle->abort(std::make_shared<typename Action::Result>());
+        RCLCPP_WARN_STREAM(
+          rclcpp::get_logger(name_), "\"" << name_ << "\" is shutting down, pending goal aborted.");
+      }
+      catch (const std::exception & ex)
+      {
+        // Expected if the ROS context is already shut down (e.g. Ctrl+C); the client cannot be informed anymore.
+        RCLCPP_DEBUG_STREAM(
+          rclcpp::get_logger(name_), "Could not abort the pending goal on shutdown: " << ex.what());
+      }
+    }
+  }
+
   /**
    * @brief Blocks until start() handed over a new goal for this slot and takes it over.
    * @return the goal handle and the execution of the new goal
