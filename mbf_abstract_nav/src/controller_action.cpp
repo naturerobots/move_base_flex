@@ -72,60 +72,18 @@ ControllerAction::ControllerAction(
   node_->declare_parameter<double>("oscillation_angle", M_PI);
 }
 
-void ControllerAction::start(
-    GoalHandlePtr goal_handle,
-    typename AbstractControllerExecution::Ptr execution_ptr
-)
+bool ControllerAction::canContinueWith(const mbf_msgs::action::ExePath::Goal &new_goal,
+                                       const AbstractControllerExecution &running_execution) const
 {
-  if(goal_handle->is_canceling())
-  {
-    mbf_msgs::action::ExePath::Result::SharedPtr result = std::make_shared<mbf_msgs::action::ExePath::Result>();
-    goal_handle->canceled(result);
-  }
-
-  uint8_t slot = goal_handle->get_goal()->concurrency_slot;
-
-  bool update_plan = false;
-  ConcurrencySlot &slot_ref = concurrency_slots_[slot];
-  {
-    std::lock_guard<std::mutex> slot_lock(slot_ref.mutex);
-    if (slot_ref.in_use)
-    {
-      std::lock_guard<std::mutex> goal_guard(goal_mtx_);
-      if ((slot_ref.execution->getName() == goal_handle->get_goal()->controller ||
-           goal_handle->get_goal()->controller.empty()) &&
-           slot_ref.goal_handle->is_active())
-      {
-        RCLCPP_DEBUG_STREAM(rclcpp::get_logger(name_), "Updating running controller goal of slot " << static_cast<int>(slot));
-        update_plan = true;
-        // Goal requests to run the same controller on the same concurrency slot already in use:
-        // we update the goal handle and pass the new plan and tolerances from the action to the
-        // execution without stopping it
-        execution_ptr = slot_ref.execution;
-        execution_ptr->setNewPlan(goal_handle->get_goal()->path.poses,
-                                  goal_handle->get_goal()->tolerance_from_action,
-                                  goal_handle->get_goal()->dist_tolerance,
-                                  goal_handle->get_goal()->angle_tolerance);
-        // Update also goal pose, so the feedback remains consistent
-        goal_pose_ = goal_handle->get_goal()->path.poses.back();
-        mbf_msgs::action::ExePath::Result::SharedPtr result = std::make_shared<mbf_msgs::action::ExePath::Result>();
-        fillExePathResult(mbf_msgs::action::ExePath::Result::CANCELED, "Goal preempted by a new plan", *result);
-        concurrency_slots_[slot].goal_handle->abort(result);
-        concurrency_slots_[slot].goal_handle = goal_handle;
-      }
-    }
-  }  // slot mutex must be released before AbstractActionBase::start locks it again
-  if(!update_plan)
-  {
-    // Otherwise run parent version of this method
-    AbstractActionBase::start(goal_handle, execution_ptr);
-  }
+  return !new_goal.path.poses.empty() &&
+         (new_goal.controller.empty() || new_goal.controller == running_execution.getName());
 }
 
-void ControllerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractControllerExecution &execution,
-                               std::atomic<bool> &running_allowed)
+void ControllerAction::runImpl(const GoalHandlePtr &initial_goal_handle, AbstractControllerExecution &execution,
+                               ConcurrencySlot &slot)
 {
-  // Note that we always use the goal handle stored on the concurrency slots map, as it can change when replanning
+  // own handle: gets replaced when we take over a new plan
+  GoalHandlePtr goal_handle = initial_goal_handle;
   RCLCPP_DEBUG_STREAM(rclcpp::get_logger(name_), "Start action "  << name_);
 
   mbf_msgs::action::ExePath::Goal::ConstSharedPtr goal;
@@ -184,8 +142,6 @@ void ControllerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractControl
 
   while (controller_active && rclcpp::ok())
   {
-    // goal_handle could change between the loop cycles due to adapting the plan
-    // with a new goal received for the same concurrency slot
     if (!robot_info_->getRobotPose(robot_pose_))
     {
       std::lock_guard<std::mutex> goal_guard(goal_mtx_);
@@ -213,6 +169,38 @@ void ControllerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractControl
         execution.stop();
         execution.join();
         goal_handle->canceled(result);
+        return;
+      }
+
+      // new goal for the running controller: keep it running, only replace handle and plan
+      // if it is not moving (anymore), the worker starts the new goal after this one
+      if (slot.goalChanged() && execution.isMoving())
+      {
+        if (const GoalHandlePtr new_goal_handle = slot.takeOverNewPlan())
+        {
+          // nobody else knows the old handle anymore, so we complete it here
+          fillExePathResult(mbf_msgs::action::ExePath::Result::CANCELED, "Goal preempted by a new plan", *result);
+          goal_handle->abort(result);
+
+          goal_handle = new_goal_handle;
+          result = std::make_shared<mbf_msgs::action::ExePath::Result>();
+          const auto new_goal = goal_handle->get_goal();
+          goal_pose_ = new_goal->path.poses.back();
+          execution.setNewPlan(new_goal->path.poses, new_goal->tolerance_from_action,
+                               new_goal->dist_tolerance, new_goal->angle_tolerance);
+        }
+      }
+
+      // we are not allowed to run anymore; this goal is still open, so we complete it here
+      // abort, as canceled() is only a valid transition from CANCELING (requested by the client)
+      if (!slot.running_allowed_)
+      {
+        if (execution.isMoving())
+        {
+          execution.cancel();
+        }
+        fillExePathResult(mbf_msgs::action::ExePath::Result::CANCELED, "Controller has been stopped", *result);
+        goal_handle->abort(result);
         return;
       }
 

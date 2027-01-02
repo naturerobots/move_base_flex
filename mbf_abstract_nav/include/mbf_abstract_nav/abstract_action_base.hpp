@@ -84,7 +84,8 @@ public:
   {
     ConcurrencySlot()
     : in_use(false) {}
-    typename Execution::Ptr execution;
+    typename Execution::Ptr execution; ///< the running execution; only changed by the worker
+    typename Execution::Ptr next_execution; ///< handed over by start() together with goal_handle
     std::thread thread; ///< Owned pointer to a thread
     GoalHandlePtr goal_handle;
     std::atomic<bool> in_use; ///< true while the worker handles a goal; written by the worker under mutex
@@ -112,6 +113,31 @@ public:
         // and if it is still done
         execution->cancel();
       }
+    }
+
+    /**
+     * @brief Whether start() handed over a new goal that is not taken over yet.
+     * Lock-free hint only: takeOverNewPlan() checks again under mutex.
+     */
+    bool goalChanged() const
+    {
+      return retrigger;
+    }
+
+    /**
+     * @brief Takes over the newest goal handed over by start() while the running execution continues.
+     * @return the new goal handle; nullptr if there is none, on preemption or on shutdown
+     */
+    GoalHandlePtr takeOverNewPlan()
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      if (!retrigger || !running_allowed_)
+      {
+        return nullptr;
+      }
+      retrigger = false;
+      next_execution.reset();  // not needed, the running execution continues
+      return goal_handle;
     }
 
     /**
@@ -226,11 +252,12 @@ public:
       replaced_goal = slot.goal_handle;
     }
 
-    // hand over the new goal and wake up the worker; a running goal gets preempted
+    // hand over the new goal and wake up the worker; a running goal gets preempted,
+    // unless its execution can continue with the new goal
     slot.goal_handle = goal_handle;
-    slot.execution = execution_ptr;
+    slot.next_execution = execution_ptr;
     slot.retrigger = true;
-    slot.running_allowed_ = !slot.in_use;
+    slot.running_allowed_ = !slot.in_use || canContinueWith(*goal_handle->get_goal(), *slot.execution);
     slot.cv_work_pending.notify_one();
 
     // if no thread running than spawn
@@ -254,15 +281,14 @@ public:
     concurrency_slots_[slot_id].cancelCurrentGoal(true);
   }
 
-  // Using const ref to shared ptr of concurrency slot here.
-  // Not so nice, but currently required for updating the path without stopping and starting a new execution (see ControllerAction::start()).
   /**
    * @brief Handles one goal until it is completed.
-   * @param running_allowed set to false by start() if a new goal for the same slot arrived (preemption)
+   * @param slot the slot of the goal; slot.running_allowed_ is set to false by start() if a new goal
+   *             for the same slot arrived (preemption) and by shutdown()
    */
   virtual void runImpl(
     const GoalHandlePtr & goal_handle, Execution & execution,
-    std::atomic<bool> & running_allowed) {}
+    ConcurrencySlot & slot) {}
 
   virtual void run(ConcurrencySlot & slot)
   {
@@ -278,7 +304,7 @@ public:
       }
 
       current_execution->preRun();
-      runImpl(current_goal_handle, *current_execution, slot.running_allowed_);
+      runImpl(current_goal_handle, *current_execution, slot);
       RCLCPP_DEBUG_STREAM(
         rclcpp::get_logger(name_),
         "Finished action \"" << name_ << "\" run method, waiting for execution thread to finish.");
@@ -310,6 +336,16 @@ public:
   }
 
 protected:
+  /**
+   * @brief Whether the running execution can continue with the new goal instead of being preempted.
+   * Called by start() under the slot mutex.
+   */
+  virtual bool canContinueWith(
+    const typename Action::Goal & new_goal, const Execution & running_execution) const
+  {
+    return false;
+  }
+
   /**
    * @brief Aborts a goal handed over by start() but not taken over by the worker anymore.
    * The last handled goal is already terminal and skipped by is_active().
@@ -354,6 +390,7 @@ protected:
     slot.retrigger = false;
     slot.in_use = true;
     slot.running_allowed_ = true;
+    slot.execution = std::move(slot.next_execution);
     return {slot.goal_handle, slot.execution};
   }
 

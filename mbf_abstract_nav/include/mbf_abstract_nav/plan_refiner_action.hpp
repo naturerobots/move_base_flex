@@ -65,7 +65,7 @@ public:
   void runImpl(
     const GoalHandlePtr & goal_handle,
     AbstractPlanRefinerExecution & execution,
-    std::atomic<bool> & running_allowed) override;
+    ConcurrencySlot & slot) override;
 
 };
 

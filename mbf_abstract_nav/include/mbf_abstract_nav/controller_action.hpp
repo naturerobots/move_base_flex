@@ -64,21 +64,16 @@ class ControllerAction :
   ControllerAction(const rclcpp::Node::SharedPtr &node, const std::string &name,
                    const mbf_utility::RobotInformation::ConstPtr &robot_info);
 
-  /**
-   * @brief Start controller action.
-   * Override abstract action version to allow updating current plan without stopping execution.
-   * @param goal_handle Pointer to the goal handle received on action execution callback.
-   * @param execution_ptr Pointer to the execution descriptor.
-   */
-  void start(
-      GoalHandlePtr goal_handle,
-      typename AbstractControllerExecution::Ptr execution_ptr
-  );
-
   void runImpl(const GoalHandlePtr &goal_handle, AbstractControllerExecution &execution,
-               std::atomic<bool> &running_allowed) override;
+               ConcurrencySlot &slot) override;
 
 protected:
+  /**
+   * @brief A new goal for the same controller only changes the plan, so the running execution continues.
+   */
+  bool canContinueWith(const mbf_msgs::action::ExePath::Goal &new_goal,
+                       const AbstractControllerExecution &running_execution) const override;
+
   void publishExePathFeedback(
           GoalHandle &goal_handle,
           uint32_t outcome, const std::string &message,

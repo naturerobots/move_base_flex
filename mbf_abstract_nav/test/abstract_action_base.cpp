@@ -48,7 +48,7 @@ struct AbstractActionBaseFixture
   }
 
   void runImpl(const GoalHandlePtr &goal_handle, MockedExecution &execution,
-               std::atomic<bool> &running_allowed) override {
+               ConcurrencySlot &slot) override {
       std::this_thread::sleep_for(std::chrono::milliseconds(50)); // runs in action thread(s)
   }
 

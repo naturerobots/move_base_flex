@@ -69,7 +69,7 @@ class PlannerAction : public AbstractActionBase<mbf_msgs::action::GetPath, Abstr
   );
 
   void runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution,
-               std::atomic<bool> &running_allowed) override;
+               ConcurrencySlot &slot) override;
 
  protected:
 

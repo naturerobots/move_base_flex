@@ -56,7 +56,7 @@ PlannerAction::PlannerAction(
 }
 
 void PlannerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution,
-                            std::atomic<bool> &running_allowed)
+                            ConcurrencySlot &slot)
 {
   const mbf_msgs::action::GetPath::Goal& goal = *(goal_handle->get_goal().get());
 
@@ -118,7 +118,7 @@ void PlannerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExe
 
     // a new goal for the same slot arrived; this goal is still open, so we complete it here
     // abort, as canceled() is only a valid transition from CANCELING (requested by the client)
-    if (!running_allowed)
+    if (!slot.running_allowed_)
     {
       execution.cancel();
       result->path.header.stamp = node_->now();
