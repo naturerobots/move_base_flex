@@ -48,7 +48,8 @@ namespace mbf_abstract_nav
 RecoveryAction::RecoveryAction(const rclcpp::Node::SharedPtr& node, const std::string &name, const mbf_utility::RobotInformation::ConstPtr &robot_info)
   : AbstractActionBase(node, name, robot_info){}
 
-void RecoveryAction::runImpl(const GoalHandlePtr &goal_handle, AbstractRecoveryExecution &execution)
+void RecoveryAction::runImpl(const GoalHandlePtr &goal_handle, AbstractRecoveryExecution &execution,
+                             std::atomic<bool> &running_allowed)
 {
   RCLCPP_DEBUG_STREAM(rclcpp::get_logger(name_), "Start action "  << name_);
 

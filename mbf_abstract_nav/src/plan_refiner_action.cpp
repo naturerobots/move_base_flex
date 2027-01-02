@@ -56,7 +56,8 @@ PlanRefinerAction::PlanRefinerAction(
 
 void PlanRefinerAction::runImpl(
   const GoalHandlePtr & goal_handle,
-  AbstractPlanRefinerExecution & execution)
+  AbstractPlanRefinerExecution & execution,
+  std::atomic<bool> & running_allowed)
 {
   const mbf_msgs::action::RefinePath::Goal & goal = *(goal_handle->get_goal().get());
 

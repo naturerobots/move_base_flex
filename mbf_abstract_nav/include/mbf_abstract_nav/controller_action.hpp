@@ -75,7 +75,8 @@ class ControllerAction :
       typename AbstractControllerExecution::Ptr execution_ptr
   );
 
-  void runImpl(const GoalHandlePtr &goal_handle, AbstractControllerExecution& execution) override;
+  void runImpl(const GoalHandlePtr &goal_handle, AbstractControllerExecution &execution,
+               std::atomic<bool> &running_allowed) override;
 
 protected:
   void publishExePathFeedback(

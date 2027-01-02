@@ -55,7 +55,8 @@ PlannerAction::PlannerAction(
   current_goal_pub_ = node->create_publisher<geometry_msgs::msg::PoseStamped>("~/current_goal", 1);
 }
 
-void PlannerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution)
+void PlannerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution,
+                            std::atomic<bool> &running_allowed)
 {
   const mbf_msgs::action::GetPath::Goal& goal = *(goal_handle->get_goal().get());
 
@@ -112,6 +113,18 @@ void PlannerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExe
       execution.stop();
       execution.join();
       goal_handle->canceled(result);
+      return;
+    }
+
+    // a new goal for the same slot arrived; this goal is still open, so we complete it here
+    // abort, as canceled() is only a valid transition from CANCELING (requested by the client)
+    if (!running_allowed)
+    {
+      execution.cancel();
+      result->path.header.stamp = node_->now();
+      result->outcome = mbf_msgs::action::GetPath::Result::CANCELED;
+      result->message = "Goal preempted by a new goal";
+      goal_handle->abort(result);
       return;
     }
 

@@ -68,7 +68,8 @@ class PlannerAction : public AbstractActionBase<mbf_msgs::action::GetPath, Abstr
       const mbf_utility::RobotInformation::ConstPtr &robot_info
   );
 
-  void runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution) override;
+  void runImpl(const GoalHandlePtr &goal_handle, AbstractPlannerExecution &execution,
+               std::atomic<bool> &running_allowed) override;
 
  protected:
 

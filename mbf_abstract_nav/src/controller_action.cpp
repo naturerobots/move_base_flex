@@ -86,34 +86,35 @@ void ControllerAction::start(
   uint8_t slot = goal_handle->get_goal()->concurrency_slot;
 
   bool update_plan = false;
-  slot_map_mtx_.lock();
-  ConcurrencyMap::iterator slot_it = concurrency_slots_.find(slot);
-  if(slot_it != concurrency_slots_.end() && slot_it->second.in_use)
+  ConcurrencySlot &slot_ref = concurrency_slots_[slot];
   {
-    std::lock_guard<std::mutex> goal_guard(goal_mtx_);
-    if ((slot_it->second.execution->getName() == goal_handle->get_goal()->controller ||
-         goal_handle->get_goal()->controller.empty()) &&
-         slot_it->second.goal_handle->is_active())
+    std::lock_guard<std::mutex> slot_lock(slot_ref.mutex);
+    if (slot_ref.in_use)
     {
-      RCLCPP_DEBUG_STREAM(rclcpp::get_logger(name_), "Updating running controller goal of slot " << static_cast<int>(slot));
-      update_plan = true;
-      // Goal requests to run the same controller on the same concurrency slot already in use:
-      // we update the goal handle and pass the new plan and tolerances from the action to the
-      // execution without stopping it
-      execution_ptr = slot_it->second.execution;
-      execution_ptr->setNewPlan(goal_handle->get_goal()->path.poses,
-                                goal_handle->get_goal()->tolerance_from_action,
-                                goal_handle->get_goal()->dist_tolerance,
-                                goal_handle->get_goal()->angle_tolerance);
-      // Update also goal pose, so the feedback remains consistent
-      goal_pose_ = goal_handle->get_goal()->path.poses.back();
-      mbf_msgs::action::ExePath::Result::SharedPtr result = std::make_shared<mbf_msgs::action::ExePath::Result>();
-      fillExePathResult(mbf_msgs::action::ExePath::Result::CANCELED, "Goal preempted by a new plan", *result);
-      concurrency_slots_[slot].goal_handle->abort(result);
-      concurrency_slots_[slot].goal_handle = goal_handle;
+      std::lock_guard<std::mutex> goal_guard(goal_mtx_);
+      if ((slot_ref.execution->getName() == goal_handle->get_goal()->controller ||
+           goal_handle->get_goal()->controller.empty()) &&
+           slot_ref.goal_handle->is_active())
+      {
+        RCLCPP_DEBUG_STREAM(rclcpp::get_logger(name_), "Updating running controller goal of slot " << static_cast<int>(slot));
+        update_plan = true;
+        // Goal requests to run the same controller on the same concurrency slot already in use:
+        // we update the goal handle and pass the new plan and tolerances from the action to the
+        // execution without stopping it
+        execution_ptr = slot_ref.execution;
+        execution_ptr->setNewPlan(goal_handle->get_goal()->path.poses,
+                                  goal_handle->get_goal()->tolerance_from_action,
+                                  goal_handle->get_goal()->dist_tolerance,
+                                  goal_handle->get_goal()->angle_tolerance);
+        // Update also goal pose, so the feedback remains consistent
+        goal_pose_ = goal_handle->get_goal()->path.poses.back();
+        mbf_msgs::action::ExePath::Result::SharedPtr result = std::make_shared<mbf_msgs::action::ExePath::Result>();
+        fillExePathResult(mbf_msgs::action::ExePath::Result::CANCELED, "Goal preempted by a new plan", *result);
+        concurrency_slots_[slot].goal_handle->abort(result);
+        concurrency_slots_[slot].goal_handle = goal_handle;
+      }
     }
-  }
-  slot_map_mtx_.unlock();
+  }  // slot mutex must be released before AbstractActionBase::start locks it again
   if(!update_plan)
   {
     // Otherwise run parent version of this method
@@ -121,7 +122,8 @@ void ControllerAction::start(
   }
 }
 
-void ControllerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractControllerExecution &execution)
+void ControllerAction::runImpl(const GoalHandlePtr &goal_handle, AbstractControllerExecution &execution,
+                               std::atomic<bool> &running_allowed)
 {
   // Note that we always use the goal handle stored on the concurrency slots map, as it can change when replanning
   RCLCPP_DEBUG_STREAM(rclcpp::get_logger(name_), "Start action "  << name_);

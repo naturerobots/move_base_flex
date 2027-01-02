@@ -47,7 +47,8 @@ struct AbstractActionBaseFixture
     ri_ = std::make_shared<mbf_utility::RobotInformation>(node_, tf_, "global_frame", "odom_frame", "local_frame", rclcpp::Duration(0,0));
   }
 
-  void runImpl(const GoalHandlePtr &goal_handle, MockedExecution &execution) {
+  void runImpl(const GoalHandlePtr &goal_handle, MockedExecution &execution,
+               std::atomic<bool> &running_allowed) override {
       std::this_thread::sleep_for(std::chrono::milliseconds(50)); // runs in action thread(s)
   }
 
@@ -78,9 +79,8 @@ TEST_F(AbstractActionBaseFixture, cancelAll)
   cancelAll();
 
   // check the result
-  for (ConcurrencyMap::iterator slot = concurrency_slots_.begin();
-       slot != concurrency_slots_.end(); ++slot)
-    ASSERT_FALSE(slot->second.in_use);
+  for (unsigned char slot = 0; slot != 10; ++slot)
+    ASSERT_FALSE(concurrency_slots_[slot].in_use);
 }
 
 int main(int argc, char **argv)
